@@ -256,7 +256,7 @@ MCOL = [(0.95, 0.95, 0.92), (0.32, 0.22, 0.14), (0.16, 0.36, 0.12), (0.28, 0.48,
 def addf(vs, faces, m):
     b = len(SV); SV.extend(vs)
     for f in faces:
-        SF.append(tuple(b + k for k in f)); SM_.append(m); SUV.extend([(0, 0)] * len(f))
+        SF.append(tuple(b + k for k in f)); SM_.append(m); SUV.extend([((vs[k][0] + vs[k][2] * 0.3) / 2.0, (vs[k][1] + vs[k][2] * 0.7) / 2.0) for k in f])
 def prism(x, y, z0, h, r, n, m, rtop=None):
     rtop = r if rtop is None else rtop
     vs = [(x + r * math.cos(2 * math.pi * k / n), y + r * math.sin(2 * math.pi * k / n), z0) for k in range(n)] + \
@@ -301,6 +301,7 @@ for line, wd, hw in roads:
         while s + 3.0 < L:
             a = line.interpolate(s); b = line.interpolate(s + 3.0)
             mid = Point((a.x + b.x) / 2, (a.y + b.y) / 2)
+            if abs(mid.x) > HX or abs(mid.y) > HY: s += 7.0; continue
             # skip near junction (where other roads overlap): require point well inside this road only
             if road_poly.contains(mid.buffer(wd / 2 - 0.3)) or True:
                 ang = math.atan2(b.y - a.y, b.x - a.x); dx, dy = -math.sin(ang) * 0.07, math.cos(ang) * 0.07
@@ -348,7 +349,7 @@ for g in greens:
             crown(p_.x, p_.y, z + th + r * 0.6, r, rr.choice([2, 3]), rr)
             ucx_box(p_.x, p_.y, z, 0.22, 3.0); ntree += 1
 print('trees', ntree, 'lamps', nlamp, 'dashes', ndash, 'faces', len(SF), 'ucx', len(UCX))
-me = bpy.data.meshes.new('KT_Sokak'); me.from_pydata(SV, [], SF)
+me = bpy.data.meshes.new('KT_Sokak'); me.from_pydata([tuple(map(float, v)) for v in SV], [], SF)
 for n_, c_ in zip(MATN, MCOL):
     m = bpy.data.materials.new(n_); m.diffuse_color = c_ + (1,); m.use_nodes = True
     m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = c_ + (1,)
@@ -363,7 +364,7 @@ for i, vs in enumerate(UCX):
     o_ = bpy.data.objects.new(f'UCX_KT_Sokak_{i:04d}', m_); bpy.context.scene.collection.objects.link(o_)
 bpy.ops.object.select_all(action='DESELECT')
 for o in bpy.data.objects:
-    if o.name == 'KT_Sokak' or o.name.startswith('UCX_KT_Sokak'): o.select_set(True)
+    if o.name == 'KT_Sokak': o.select_set(True)
 bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, 'KT_Sokak.fbx'), use_selection=True, apply_scale_options='FBX_SCALE_ALL',
-                         axis_forward='-Y', axis_up='Z', mesh_smooth_type='FACE', add_leaf_bones=False, bake_anim=False)
+                         axis_forward='-Y', axis_up='Z', mesh_smooth_type='FACE', add_leaf_bones=False, bake_anim=False, use_triangles=True)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'sokak.blend'))
