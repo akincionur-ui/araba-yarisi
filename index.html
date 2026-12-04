@@ -159,6 +159,7 @@
   .gcars button small { display: block; font-weight: 400; font-size: 12px; color: var(--hud-dim); margin-top: 3px; }
   .gcars button[aria-pressed="true"] { border-color: var(--accent); background: rgba(255, 204, 51, 0.16); }
   .gmode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .gmode button[data-mode="kutahya"] { grid-column: 1 / -1; }
   .gmode button { font-family: var(--font-body); font-size: 14px; font-weight: 700; text-align: left; padding: 10px 12px; border-radius: 9px; border: 2px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06); color: inherit; cursor: pointer; }
   .gmode button small { display: block; font-weight: 400; font-size: 12px; color: var(--hud-dim); margin-top: 3px; }
   .gmode button[aria-pressed="true"] { border-color: var(--accent); background: rgba(255, 204, 51, 0.16); }
@@ -271,7 +272,7 @@
     <div id="gCars" class="gcars"></div>
     <div class="gcolors"><div id="gSwatches" class="gswatches"></div>
       <label class="gcustom">Özel renk <input id="gColor" type="color" value="#b0000a"></label></div>
-    <div id="gMode" class="gmode" role="group" aria-label="Oyun modu"><button type="button" data-mode="race">Yarış<small>Tur ve süre</small></button><button type="button" data-mode="cruise">Şehir gezintisi<small>Okul, dükkanlar, serbest sürüş</small></button></div>
+    <div id="gMode" class="gmode" role="group" aria-label="Oyun modu"><button type="button" data-mode="race">Yarış<small>Tur ve süre</small></button><button type="button" data-mode="cruise">Şehir gezintisi<small>Okul, dükkanlar, serbest sürüş</small></button><button type="button" data-mode="kutahya">Kütahya<small>Gerçek şehir merkezi, Vazo, serbest sürüş</small></button></div>
     <button id="gModBtn" type="button" aria-expanded="false">🔧 Modifiye<small style="display:block;font-weight:400;font-size:12px;color:var(--hud-dim)">Motor, lastik, nitro, spoiler, neon, cam filmi</small></button>
     <div id="gMods" hidden></div>
     <button id="gRepair" type="button" hidden></button>
@@ -322,6 +323,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1488,7 +1490,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
   let aoShadow = null;
 
   const loadingMgr = new THREE.LoadingManager();
-  const gltfLoader = new GLTFLoader();
+  const gltfLoader = new GLTFLoader(); gltfLoader.setMeshoptDecoder(MeshoptDecoder);
   const assetsReady = new Promise(resolve => { loadingMgr.onLoad = resolve; });
   loadingMgr.onProgress = (url, loaded, total) => { const p = Math.round(loaded / total * 100); $('titleFill').style.width = p + '%'; $('titleMsg').textContent = `Yükleniyor ${p}%`; };
   loadingMgr.onError = url => { $('count').textContent = 'Yüklenemedi: ' + url.split('/').pop(); };
@@ -2442,8 +2444,142 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       S.speed *= 0.7;
     }
   }
+
+  // ---------- Kütahya mode: the real city centre (OpenStreetMap buildings + SRTM terrain), loaded on demand ----------
+  const ktG = new THREE.Group(); ktG.visible = false; scene.add(ktG);
+  const KT = { ready: false, loading: null };
+  function ktLoad() {
+    if (KT.loading) return KT.loading;
+    KT.loading = Promise.all([
+      fetch('assets/kutahya.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+      loadB64('assets/kutahya.glb.b64.txt').then(buf => gltfLoader.parseAsync(buf, ''))
+    ]).then(([d, gltf]) => {
+      ktBuild(d, gltf); KT.ready = true;
+      if (S.mode === 'kutahya') { reset(); refreshGarage(); toast('Kütahya hazır'); }
+    }).catch(e => { KT.loading = null; toast('Kütahya yüklenemedi, tekrar dene'); console.error(e); });
+    return KT.loading;
+  }
+  function ktBuild(d, gltf) {
+    const low = quality === 'low';
+    gltf.scene.traverse(o => {
+      if (!o.isMesh) return;
+      o.receiveShadow = true;
+      o.castShadow = !low && /Binalar|Vazo/.test(o.name + (o.parent ? o.parent.name : ''));
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of ms) { if (m.map) m.map.anisotropy = 4; m.envMapIntensity = 0.6; }
+    });
+    ktG.add(gltf.scene);
+    // height grid (metres, row = z)
+    const g = d.grid, bin = atob(g.h), hb = new Int16Array(bin.length / 2);
+    for (let i = 0; i < hb.length; i++) hb[i] = (bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8)) << 16 >> 16;
+    KT.g = g; KT.h = hb; KT.bounds = d.bounds; KT.start = d.start; KT.vase = d.vase;
+    // buildings: rings of x,z pairs, hashed by 20 m cells for collision and the minimap
+    const C = 20, hash = new Map(), key = (i, j) => i * 100003 + j;
+    KT.blds = d.buildings.map(r => {
+      const xs = [], zs = []; for (let i = 0; i < r.length; i += 2) { xs.push(r[i]); zs.push(r[i + 1]); }
+      return { xs, zs, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+    });
+    KT.blds.forEach((b, n) => {
+      for (let i = Math.floor(b.x0 / C); i <= Math.floor(b.x1 / C); i++) for (let j = Math.floor(b.z0 / C); j <= Math.floor(b.z1 / C); j++) {
+        const k = key(i, j); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(n);
+      }
+    });
+    KT.near = (x, z, rad) => {
+      const out = new Set();
+      for (let i = Math.floor((x - rad) / C); i <= Math.floor((x + rad) / C); i++) for (let j = Math.floor((z - rad) / C); j <= Math.floor((z + rad) / C); j++) {
+        const l = hash.get(key(i, j)); if (l) for (const n of l) out.add(n);
+      }
+      return out;
+    };
+    // poles (trees + lamps) for collision, hashed the same way
+    const ph = new Map();
+    const addPole = (x, z, r) => { const k = key(Math.floor(x / C), Math.floor(z / C)); if (!ph.has(k)) ph.set(k, []); ph.get(k).push([x, z, r]); };
+    KT.poles = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = ph.get(key(Math.floor(x / C) + i, Math.floor(z / C) + j)); if (l) out.push(...l); } return out; };
+    // trees: instanced trunks + crowns (2 greens)
+    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), SC = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const nT = d.trees.length;
+    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.17, 3.4, 6).translate(0, 1.4, 0), new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 1 }), nT);
+    const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true }), nT);
+    const greens = [new THREE.Color(0x2f5a22), new THREE.Color(0x4f7a2c)];
+    d.trees.forEach(([x, z, y, r, c], i) => {
+      M4.makeTranslation(x, y - 0.3, z); trunk.setMatrixAt(i, M4);
+      Q.setFromAxisAngle(up, (x * 7.13) % 6.28); SC.set(r, r * 0.9, r);
+      M4.compose(V.set(x, y + 2.3 + r * 0.6, z), Q, SC); crown.setMatrixAt(i, M4); crown.setColorAt(i, greens[c]);
+      addPole(x, z, 1.3);
+    });
+    trunk.castShadow = crown.castShadow = !low; ktG.add(trunk, crown);
+    // lamps: pole + arm + head, instanced
+    const nL = d.lamps.length, poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.6, metalness: 0.4 });
+    const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.09, 7.3, 6).translate(0, 3.65, 0), poleMat, nL);
+    const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.08, 0.08).translate(0.8, 7.15, 0), poleMat, nL);
+    const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.65, 0.16, 0.28).translate(1.6, 7.03, 0), new THREE.MeshStandardMaterial({ color: 0xfff2c0, emissive: 0xffe9a0, emissiveIntensity: 0.4 }), nL);
+    d.lamps.forEach(([x, z, y, a], i) => {
+      Q.setFromAxisAngle(up, a); M4.compose(V.set(x, y - 0.3, z), Q, SC.set(1, 1, 1));
+      pole.setMatrixAt(i, M4); arm.setMatrixAt(i, M4); head.setMatrixAt(i, M4); addPole(x, z, 0.45);
+    });
+    KT.lampHead = head; ktG.add(pole, arm, head);
+  }
+  function ktHeight(x, z) {
+    const g = KT.g; if (!g) return 0;
+    let fx = (x - g.x0) / g.step, fz = (z - g.z0) / g.step;
+    fx = Math.max(0, Math.min(g.nx - 1.001, fx)); fz = Math.max(0, Math.min(g.nz - 1.001, fz));
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, h = KT.h, n = g.nx;
+    const a = h[j * n + i], b = h[j * n + i + 1], c = h[(j + 1) * n + i], e = h[(j + 1) * n + i + 1];
+    return ((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + e * u) * v) / 100;
+  }
+  function ktInside(b, x, z) {
+    let c = false; const xs = b.xs, zs = b.zs;
+    for (let i = 0, j = xs.length - 1; i < xs.length; j = i++)
+      if ((zs[i] > z) !== (zs[j] > z) && x < (xs[j] - xs[i]) * (z - zs[i]) / (zs[j] - zs[i]) + xs[i]) c = !c;
+    return c;
+  }
+  function ktStep(dt) {
+    if (!KT.ready) { S.speed = 0; return; }
+    const r = 1.15; let hit = false;
+    for (const n of KT.near(S.pos.x, S.pos.z, 4)) {
+      const b = KT.blds[n];
+      if (S.pos.x < b.x0 - r || S.pos.x > b.x1 + r || S.pos.z < b.z0 - r || S.pos.z > b.z1 + r) continue;
+      const inside = ktInside(b, S.pos.x, S.pos.z);
+      let best = 1e9, bx = 0, bz = 0;
+      for (let i = 0, j = b.xs.length - 1; i < b.xs.length; j = i++) {
+        const ax = b.xs[j], az = b.zs[j], ex = b.xs[i] - ax, ez = b.zs[i] - az, L2 = ex * ex + ez * ez || 1e-9;
+        const t = Math.max(0, Math.min(1, ((S.pos.x - ax) * ex + (S.pos.z - az) * ez) / L2));
+        const px = ax + ex * t, pz = az + ez * t, dd = Math.hypot(S.pos.x - px, S.pos.z - pz);
+        if (dd < best) { best = dd; bx = px; bz = pz; }
+      }
+      if (inside || best < r) {
+        let nx = S.pos.x - bx, nz = S.pos.z - bz, nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+        if (inside) { nx = -nx; nz = -nz; }
+        S.pos.x = bx + nx * r; S.pos.z = bz + nz * r; hit = true;
+        // slide along the wall
+        const fx = Math.sin(S.heading), fz = Math.cos(S.heading), into = fx * nx + fz * nz;
+        if (into < -0.2) { let tA = Math.atan2(fx - nx * into, fz - nz * into) - S.heading; tA = Math.atan2(Math.sin(tA), Math.cos(tA)); if (Math.abs(tA) < 1.2) S.heading += tA * Math.min(1, dt * 5); }
+      }
+    }
+    for (const [tx, tz, tr] of KT.poles(S.pos.x, S.pos.z)) {
+      const ddx = S.pos.x - tx, ddz = S.pos.z - tz, dd = Math.hypot(ddx, ddz), m = tr + 0.9;
+      if (dd < m && dd > 0.01) { S.pos.x = tx + ddx / dd * m; S.pos.z = tz + ddz / dd * m; hit = true; }
+    }
+    { const [vx, vz, vr] = KT.vase, ddx = S.pos.x - vx, ddz = S.pos.z - vz, dd = Math.hypot(ddx, ddz), m = vr + 1.1;
+      if (dd < m && dd > 0.01) { S.pos.x = vx + ddx / dd * m; S.pos.z = vz + ddz / dd * m; hit = true; } }
+    const [bx0, bz0, bx1, bz1] = KT.bounds;
+    if (S.pos.x < bx0) { S.pos.x = bx0; hit = true; } if (S.pos.x > bx1) { S.pos.x = bx1; hit = true; }
+    if (S.pos.z < bz0) { S.pos.z = bz0; hit = true; } if (S.pos.z > bz1) { S.pos.z = bz1; hit = true; }
+    if (hit) {
+      if (clock - (S.wallT || -9) > 0.5 && Math.abs(S.speed) > 6) { S.wallT = clock; impact(Math.min(0.5, Math.abs(S.speed) / 80), 0, 0.5); }
+      S.speed *= Math.abs(S.speed) > 6 ? 0.85 : 0.97;
+    }
+    // follow the ground: height under the car and pitch from the slope ahead
+    const fx = Math.sin(S.heading), fz = Math.cos(S.heading);
+    const y = ktHeight(S.pos.x, S.pos.z), ya = ktHeight(S.pos.x + fx * 2, S.pos.z + fz * 2), yb = ktHeight(S.pos.x - fx * 2, S.pos.z - fz * 2);
+    S.pos.y = y;
+    const grade = (ya - yb) / 4;
+    S.pitch = -Math.atan(grade);
+    S.speed -= 9.8 * Math.sin(Math.atan(grade)) * dt * 0.6;
+  }
   function setMode(m) {
     S.mode = m;
+    ktG.visible = m === 'kutahya'; if (m === 'kutahya') ktLoad();
     for (const o of raceObjs) o.visible = m === 'race';
     cruiseG.visible = m === 'cruise';
     rivalsG.visible = m === 'race';
@@ -3120,10 +3256,20 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     g.fillStyle = 'rgba(12,16,22,0.82)'; g.fillRect(0, 0, MS, MS);
     let k, cx0, cz0;
     // map with +z up, so screen right is world -x (matches driving on the right)
-    if (S.mode === 'cruise') { k = MS / 190; cx0 = S.pos.x; cz0 = S.pos.z; }
+    if (S.mode === 'cruise' || S.mode === 'kutahya') { k = MS / 190; cx0 = S.pos.x; cz0 = S.pos.z; }
     else { k = MS / trackView.span; cx0 = trackView.cx; cz0 = trackView.cz; }
     const X = x => MS / 2 - (x - cx0) * k, Z = z => MS / 2 - (z - cz0) * k;
-    if (S.mode === 'cruise') {
+    if (S.mode === 'kutahya') {
+      if (KT.ready) {
+        g.fillStyle = '#4a525d';
+        for (const n of KT.near(S.pos.x, S.pos.z, 110)) {
+          const b = KT.blds[n]; g.beginPath();
+          for (let i = 0; i < b.xs.length; i++) i ? g.lineTo(X(b.xs[i]), Z(b.zs[i])) : g.moveTo(X(b.xs[i]), Z(b.zs[i]));
+          g.closePath(); g.fill();
+        }
+        g.fillStyle = '#3aa0c8'; g.beginPath(); g.arc(X(KT.vase[0]), Z(KT.vase[1]), Math.max(3, KT.vase[2] * k), 0, Math.PI * 2); g.fill();
+      }
+    } else if (S.mode === 'cruise') {
       g.fillStyle = '#3c434d';
       for (let bi = 0; bi < G; bi++) for (let bj = 0; bj < G; bj++) {
         const x0 = CX + bi * P + RH, x1 = CX + (bi + 1) * P - RH, z0 = CZ + bj * P + RH, z1 = CZ + (bj + 1) * P - RH;
@@ -3566,6 +3712,16 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
   function reset() {
     if (typeof skidClear === 'function') skidClear();
     S.nitro = 0.4; S.drift = 0; S.driftYaw = 0; S.fovK = 0; S.boosting = false;
+    if (S.mode === 'kutahya') {
+      const st = KT.start || [313.56, 117.95, 30];
+      S.pos.set(st[0], KT.ready ? ktHeight(st[0], st[1]) : st[2], st[1]);
+      S.heading = KT.vase ? Math.atan2(KT.vase[0] - st[0], KT.vase[1] - st[1]) : Math.PI / 2;
+      S.speed = 0; S.steer = 0; S.pitch = 0; S.phase = 'free'; S.countT = -1; S.lastShown = null;
+      S.chase = null; $('chaseHud').hidden = true; sirenStop(); $('over').hidden = true; clearEmergencies();
+      $('count').textContent = KT.ready ? '' : 'Kütahya yükleniyor…';
+      camPos.copy(S.pos).add(new THREE.Vector3(-Math.sin(S.heading) * 12, 5, -Math.cos(S.heading) * 12));
+      return;
+    }
     if (S.mode === 'cruise') {
       { const k = 6, q = hwPts[k], t = hwTan[k]; S.pos.set(q.x, q.y, q.z).addScaledVector(hwNor[k], -3.6); S.heading = Math.atan2(t.x, t.z); hwIdx = -1; }
       S.speed = 0; S.steer = 0; S.phase = 'free'; S.countT = -1; S.lastShown = null;
@@ -4127,7 +4283,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       if (S.countT <= 0.5 && S.phase === 'count') { S.phase = 'race'; S.lapStart = clock; S.raceT0 = clock; }
     } else if (S.countT > -0.6) { S.countT -= dt; if (S.countT <= -0.6) $('count').textContent = ''; }
 
-    const cruise = S.mode === 'cruise';
+    const kt = S.mode === 'kutahya', cruise = S.mode === 'cruise' || kt;
     const racing = S.phase === 'race' || S.phase === 'free';
     const near = cruise ? null : nearest(S.pos, S.idx);
     const off = !cruise && Math.abs(near.lat) > HALF + KERB * 0.6;
@@ -4195,7 +4351,8 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     }
     S.driftYaw += ((drifting ? S.steer * 0.32 : 0) - S.driftYaw) * Math.min(1, dt * 5);
 
-    if (cruise) { lightsStep(); fountainStep(dt); policeStep(dt); trafficStep(dt); emergencyStep(dt); pedStep(dt); cruiseCollide(); hwFollow(dt); redLightCheck(); rulesStep(dt); }
+    if (kt) ktStep(dt);
+    else if (cruise) { lightsStep(); fountainStep(dt); policeStep(dt); trafficStep(dt); emergencyStep(dt); pedStep(dt); cruiseCollide(); hwFollow(dt); redLightCheck(); rulesStep(dt); }
     else {
     // soft outer limit: push back towards track
     const n2 = nearest(S.pos, near.i);
@@ -4307,7 +4464,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
   const muteBtn = document.getElementById('mute');
   muteBtn.addEventListener('click', () => { initAudio(); setMute(!A.muted); muteBtn.blur(); });
   setMute(A.muted);
-  let startMode = 'race'; try { if (localStorage.getItem('pistMode') === 'cruise') startMode = 'cruise'; } catch (e) {}
+  let startMode = 'race'; try { const pm = localStorage.getItem('pistMode'); if (pm === 'cruise' || pm === 'kutahya') startMode = pm; } catch (e) {}
   setMode(startMode);
   reset();
   camera.position.copy(camPos); camera.lookAt(S.pos);
@@ -4421,9 +4578,9 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     const ok = !!carCache[CARS[carIdx].id];
     const st = document.getElementById('gStart');
     const cid = CARS[carIdx].id, mine = isOwned(cid), price = PRICES[cid] || 0;
-    st.disabled = !ok || (!mine && money < price);
+    st.disabled = !ok || (!mine && money < price) || (S.mode === 'kutahya' && !KT.ready);
     st.firstChild.textContent = !ok ? 'Araba yükleniyor… ' : !mine ? (money >= price ? `Satın al: ${tl(price)} ` : `Paran yetmiyor: ${tl(price)} `)
-      : S.mode === 'cruise' ? 'Gezintiye başla ' : chaseOn ? 'Kovalamacayı başlat ' : champOn ? 'Şampiyonaya başla ' : 'Yarışa başla ';
+      : S.mode === 'cruise' || S.mode === 'kutahya' ? (S.mode === 'kutahya' && !KT.ready ? 'Kütahya yükleniyor… ' : 'Gezintiye başla ') : chaseOn ? 'Kovalamacayı başlat ' : champOn ? 'Şampiyonaya başla ' : 'Yarışa başla ';
     $('gChamp').hidden = S.mode !== 'race';
     if (!$('gMods').hidden) renderMods();
     renderGoals();
