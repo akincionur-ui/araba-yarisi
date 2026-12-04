@@ -1,0 +1,537 @@
+[
+{
+"ad": "Sultan Bağı Caddesi",
+"x": -681.8,
+"y": -521.6
+},
+{
+"ad": "Sultan Bağı Caddesi",
+"x": -803.5,
+"y": -569.2
+},
+{
+"ad": "Sultan Bağı Caddesi",
+"x": -916.0,
+"y": -568.8
+},
+{
+"ad": "Abdurrahman Karaa Bulvarı",
+"x": 979.6,
+"y": -52.9
+},
+{
+"ad": "Abdurrahman Karaa Bulvarı",
+"x": 476.4,
+"y": -81.7
+},
+{
+"ad": "Musalla Caddesi",
+"x": 200.4,
+"y": 646.5
+},
+{
+"ad": "Musalla Caddesi",
+"x": 125.5,
+"y": 557.2
+},
+{
+"ad": "Musalla Caddesi",
+"x": 68.8,
+"y": 485.4
+},
+{
+"ad": "Musalla Caddesi",
+"x": -1.8,
+"y": 379.0
+},
+{
+"ad": "Osmanlı Caddesi",
+"x": -91.8,
+"y": 339.0
+},
+{
+"ad": "Osmanlı Caddesi",
+"x": -65.3,
+"y": 416.1
+},
+{
+"ad": "Osmanlı Caddesi",
+"x": -34.5,
+"y": 572.6
+},
+{
+"ad": "Osmanlı Caddesi",
+"x": -22.0,
+"y": 644.7
+},
+{
+"ad": "Derbent Sokak",
+"x": 276.5,
+"y": 36.5
+},
+{
+"ad": "Derbent Sokak",
+"x": 329.1,
+"y": 96.2
+},
+{
+"ad": "Gümüşdere Sokak",
+"x": 317.3,
+"y": 643.7
+},
+{
+"ad": "Gümüşdere Sokak",
+"x": 367.9,
+"y": 553.1
+},
+{
+"ad": "Gümüşdere Sokak",
+"x": 427.2,
+"y": 471.4
+},
+{
+"ad": "Gümüşdere Sokak",
+"x": 486.6,
+"y": 364.2
+},
+{
+"ad": "Erkmen Sokak",
+"x": -124.8,
+"y": 492.0
+},
+{
+"ad": "Erkmen Sokak",
+"x": -223.2,
+"y": 457.3
+},
+{
+"ad": "Kış Sokak",
+"x": 876.1,
+"y": 651.1
+},
+{
+"ad": "Kış Sokak",
+"x": 831.5,
+"y": 582.7
+},
+{
+"ad": "Kış Sokak",
+"x": 761.9,
+"y": 476.8
+},
+{
+"ad": "Kış Sokak",
+"x": 713.6,
+"y": 400.2
+},
+{
+"ad": "Kış Sokak",
+"x": 658.8,
+"y": 309.4
+},
+{
+"ad": "Kış Sokak",
+"x": 591.3,
+"y": 202.5
+},
+{
+"ad": "Kış Sokak",
+"x": 528.4,
+"y": 106.6
+},
+{
+"ad": "Öğretmenler Caddesi",
+"x": 671.4,
+"y": 403.5
+},
+{
+"ad": "Öğretmenler Caddesi",
+"x": 778.7,
+"y": 286.9
+},
+{
+"ad": "Öğretmenler Caddesi",
+"x": 849.5,
+"y": 182.4
+},
+{
+"ad": "Hafız Müezzin Sokak",
+"x": 643.9,
+"y": 140.4
+},
+{
+"ad": "Hafız Müezzin Sokak",
+"x": 598.5,
+"y": 212.0
+},
+{
+"ad": "Bindallı Sokak",
+"x": 599.2,
+"y": 107.2
+},
+{
+"ad": "Bindallı Sokak",
+"x": 529.1,
+"y": 194.9
+},
+{
+"ad": "Üçbek Sokak",
+"x": 599.4,
+"y": 298.3
+},
+{
+"ad": "Üçbek Sokak",
+"x": 671.7,
+"y": 204.8
+},
+{
+"ad": "Üçbek Sokak",
+"x": 745.8,
+"y": 128.0
+},
+{
+"ad": "Sağlık Sokak",
+"x": -68.9,
+"y": -377.0
+},
+{
+"ad": "Germiyan Caddesi",
+"x": -423.4,
+"y": 14.1
+},
+{
+"ad": "Germiyan Caddesi",
+"x": -239.2,
+"y": 147.3
+},
+{
+"ad": "Lise Caddesi",
+"x": 192.5,
+"y": -340.0
+},
+{
+"ad": "Lise Caddesi",
+"x": 229.3,
+"y": -255.5
+},
+{
+"ad": "Kızılay Sokak",
+"x": 118.7,
+"y": -412.3
+},
+{
+"ad": "Gediz Caddesi",
+"x": -846.8,
+"y": -458.5
+},
+{
+"ad": "Gediz Caddesi",
+"x": -682.1,
+"y": -388.5
+},
+{
+"ad": "Gediz Caddesi",
+"x": -575.0,
+"y": -374.3
+},
+{
+"ad": "Çamlı Sokak",
+"x": 153.4,
+"y": -169.1
+},
+{
+"ad": "Belediye Sokak",
+"x": 238.0,
+"y": -243.7
+},
+{
+"ad": "Belediye Sokak",
+"x": 332.1,
+"y": -222.9
+},
+{
+"ad": "Belediye Sokak",
+"x": 424.9,
+"y": -147.2
+},
+{
+"ad": "Fatih Sultan Mehmet Bulvarı",
+"x": 350.8,
+"y": -132.4
+},
+{
+"ad": "Fatih Sultan Mehmet Bulvarı",
+"x": 433.6,
+"y": -148.3
+},
+{
+"ad": "Fatih Sultan Mehmet Bulvarı",
+"x": 542.9,
+"y": -179.6
+},
+{
+"ad": "Fatih Sultan Mehmet Bulvarı",
+"x": 676.9,
+"y": -220.6
+},
+{
+"ad": "Dar Sokak",
+"x": -176.8,
+"y": 79.3
+},
+{
+"ad": "Kerim Sokak",
+"x": 525.9,
+"y": 345.8
+},
+{
+"ad": "Atatürk Bulvarı",
+"x": 379.9,
+"y": -25.1
+},
+{
+"ad": "Atatürk Bulvarı",
+"x": 462.4,
+"y": 84.7
+},
+{
+"ad": "Atatürk Bulvarı",
+"x": 535.8,
+"y": 204.6
+},
+{
+"ad": "Atatürk Bulvarı",
+"x": 607.0,
+"y": 308.4
+},
+{
+"ad": "Atatürk Bulvarı",
+"x": 681.6,
+"y": 422.5
+},
+{
+"ad": "Atatürk Bulvarı",
+"x": 720.8,
+"y": 485.8
+},
+{
+"ad": "Atatürk Bulvarı",
+"x": 786.8,
+"y": 618.9
+},
+{
+"ad": "Adnan Menderes Bulvarı",
+"x": 182.1,
+"y": 87.0
+},
+{
+"ad": "Adnan Menderes Bulvarı",
+"x": 85.8,
+"y": 132.2
+},
+{
+"ad": "Adnan Menderes Bulvarı",
+"x": 20.2,
+"y": 173.1
+},
+{
+"ad": "Adnan Menderes Bulvarı",
+"x": -124.9,
+"y": 265.6
+},
+{
+"ad": "Adnan Menderes Bulvarı",
+"x": -259.0,
+"y": 337.1
+},
+{
+"ad": "Adnan Menderes Bulvarı",
+"x": -432.5,
+"y": 438.3
+},
+{
+"ad": "Adnan Menderes Bulvarı",
+"x": -519.9,
+"y": 492.1
+},
+{
+"ad": "Orduevi Sokak",
+"x": 466.9,
+"y": -232.1
+},
+{
+"ad": "Orduevi Sokak",
+"x": 495.2,
+"y": -166.6
+},
+{
+"ad": "Hükümet Caddesi",
+"x": 127.4,
+"y": -347.3
+},
+{
+"ad": "Hükümet Caddesi",
+"x": 60.1,
+"y": -318.5
+},
+{
+"ad": "Hükümet Caddesi",
+"x": 12.9,
+"y": -225.2
+},
+{
+"ad": "Çamlıbahçe Sokak",
+"x": 186.3,
+"y": -240.5
+},
+{
+"ad": "Çamlıbahçe Sokak",
+"x": 105.7,
+"y": -296.9
+},
+{
+"ad": "Bahçe Sokak",
+"x": 177.7,
+"y": -217.6
+},
+{
+"ad": "Fuat Paşa Caddesi",
+"x": 137.4,
+"y": -357.6
+},
+{
+"ad": "Fuat Paşa Caddesi",
+"x": 473.8,
+"y": -241.7
+},
+{
+"ad": "Cumhuriyet Caddesi",
+"x": 300.9,
+"y": -112.9
+},
+{
+"ad": "Cumhuriyet Caddesi",
+"x": 224.1,
+"y": -136.6
+},
+{
+"ad": "Cumhuriyet Caddesi",
+"x": 148.1,
+"y": -159.8
+},
+{
+"ad": "Cumhuriyet Caddesi",
+"x": 55.7,
+"y": -203.1
+},
+{
+"ad": "Cumhuriyet Caddesi",
+"x": -41.4,
+"y": -233.5
+},
+{
+"ad": "Cumhuriyet Caddesi",
+"x": -174.8,
+"y": -247.1
+},
+{
+"ad": "Cumhuriyet Caddesi",
+"x": -252.6,
+"y": -269.8
+},
+{
+"ad": "Cumhuriyet Caddesi",
+"x": -367.8,
+"y": -320.3
+},
+{
+"ad": "Bolatbey Sokak",
+"x": 11.3,
+"y": 158.8
+},
+{
+"ad": "Bolatbey Sokak",
+"x": -49.0,
+"y": 95.1
+},
+{
+"ad": "Adnan Menderes Bulvarı",
+"x": 340.9,
+"y": -12.6
+},
+{
+"ad": "Lise Caddesi",
+"x": 325.5,
+"y": -142.9
+},
+{
+"ad": "Orgeneral Asım Gündüz Caddesi",
+"x": -254.6,
+"y": -282.4
+},
+{
+"ad": "Orgeneral Asım Gündüz Caddesi",
+"x": -185.3,
+"y": -308.8
+},
+{
+"ad": "Orgeneral Asım Gündüz Caddesi",
+"x": -113.9,
+"y": -327.1
+},
+{
+"ad": "Orgeneral Asım Gündüz Caddesi",
+"x": 49.3,
+"y": -286.4
+},
+{
+"ad": "Orgeneral Asım Gündüz Caddesi",
+"x": 186.5,
+"y": -211.7
+},
+{
+"ad": "Fatih Sultan Mehmet Bulvarı",
+"x": 944.5,
+"y": -381.7
+},
+{
+"ad": "Atatürk Bulvarı",
+"x": 849.2,
+"y": 684.4
+},
+{
+"ad": "Adnan Menderes Bulvarı",
+"x": -739.9,
+"y": 580.7
+},
+{
+"ad": "Adnan Menderes Bulvarı",
+"x": -886.7,
+"y": 653.1
+},
+{
+"ad": "Adnan Menderes Bulvarı",
+"x": -357.1,
+"y": 362.9
+},
+{
+"ad": "Adnan Menderes Bulvarı",
+"x": 230.8,
+"y": 30.9
+},
+{
+"ad": "Abdurrahman Karaa Bulvarı",
+"x": 403.4,
+"y": -120.8
+},
+{
+"ad": "Abdurrahman Karaa Bulvarı",
+"x": 525.0,
+"y": -137.2
+},
+{
+"ad": "Adnan Menderes Bulvarı",
+"x": 487.2,
+"y": -133.1
+}
+]
