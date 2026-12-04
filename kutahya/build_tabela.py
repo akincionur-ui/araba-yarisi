@@ -208,78 +208,169 @@ for c in cands:
 names = sorted({s[0] for s in signs})
 print('signs', len(signs), 'names', len(names))
 
-# ---- texture atlas: 1024x256 tiles, 4 x 16 in 4096x4096 ----
-TW_, TH_, COLS_ = 1024, 256, 4
-ROWS_ = 8 if len(names) <= 32 else 16
-assert len(names) <= COLS_ * ROWS_
-img = Image.new('RGB', (TW_ * COLS_, TH_ * ROWS_), (16, 42, 110))
-dr = ImageDraw.Draw(img)
+# ---- texture atlases ----
 FB = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
-def fit(lines, maxw, maxh):
-    for sz in range(150, 20, -2):
-        f = ImageFont.truetype(FB, sz)
-        ws = [dr.textbbox((0, 0), l, font=f) for l in lines]
-        if max(b[2] - b[0] for b in ws) <= maxw and sum(b[3] - b[1] for b in ws) + 14 * (len(lines) - 1) <= maxh: return f
-    return ImageFont.truetype(FB, 20)
+FS = '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf'
+def TRUP(t): return t.replace('i', 'İ').upper()
+sokak_n = [n for n in names if n.endswith('Sokak')]
+cadde_n = [n for n in names if not n.endswith('Sokak')]
+# A: red street plaques 1024x256, 4 cols
+TW_, TH_, COLS_ = 1024, 256, 4
+ROWS_ = 8
+imgA = Image.new('RGB', (TW_ * COLS_, TH_ * ROWS_), (196, 20, 32)); dr = ImageDraw.Draw(imgA)
+def fit(dr_, lines, maxw, maxh, font=FB, top=150, gap=14):
+    for sz in range(top, 14, -2):
+        f = ImageFont.truetype(font, sz)
+        ws = [dr_.textbbox((0, 0), l, font=f) for l in lines]
+        if max(b[2] - b[0] for b in ws) <= maxw and sum(b[3] - b[1] for b in ws) + gap * (len(lines) - 1) <= maxh: return f
+    return ImageFont.truetype(font, 14)
+def draw_lines(dr_, lines, f, cx, top, gap, fill):
+    yy = top
+    for l in lines:
+        b = dr_.textbbox((0, 0), l, font=f)
+        dr_.text((cx - (b[2] - b[0]) / 2 - b[0], yy - b[1]), l, font=f, fill=fill); yy += b[3] - b[1] + gap
+    return yy
 TILE = {}
-for i, nm in enumerate(names):
+for i, nm in enumerate(sokak_n):
     cx_, cy_ = (i % COLS_) * TW_, (i // COLS_) * TH_
-    TILE[nm] = (i % COLS_, i // COLS_)
-    dr.rectangle([cx_, cy_, cx_ + TW_ - 1, cy_ + TH_ - 1], fill=(16, 42, 110))
-    dr.rounded_rectangle([cx_ + 12, cy_ + 12, cx_ + TW_ - 13, cy_ + TH_ - 13], radius=18, outline=(250, 250, 250), width=9)
-    up = nm.replace('i', 'İ').upper()
-    parts = up.split(' ')
-    if len(up) > 16 and len(parts) > 1:  # name on line 1, CADDESİ/SOKAK/BULVARI on line 2
-        lines = [' '.join(parts[:-1]), parts[-1]]
-    else: lines = [up]
-    f = fit(lines, TW_ - 90, TH_ - 70)
+    TILE[nm] = ('A', i % COLS_, i // COLS_)
+    dr.rounded_rectangle([cx_ + 12, cy_ + 12, cx_ + TW_ - 13, cy_ + TH_ - 13], radius=18, outline=(255, 255, 255), width=9)
+    up = TRUP(nm); parts = up.split(' ')
+    lines = [' '.join(parts[:-1]), parts[-1]] if len(up) > 16 and len(parts) > 1 else [up]
+    f = fit(dr, lines, TW_ - 90, TH_ - 70)
     hs = [dr.textbbox((0, 0), l, font=f) for l in lines]
     tot = sum(b[3] - b[1] for b in hs) + 14 * (len(lines) - 1)
-    yy = cy_ + (TH_ - tot) / 2
-    for l, b in zip(lines, hs):
-        dr.text((cx_ + (TW_ - (b[2] - b[0])) / 2 - b[0], yy - b[1]), l, font=f, fill=(255, 255, 255))
-        yy += b[3] - b[1] + 14
-texp = os.path.join(OUT, 'T_Tabela_Isimler.png'); img.save(texp)
+    draw_lines(dr, lines, f, cx_ + TW_ / 2, cy_ + (TH_ - tot) / 2, 14, (255, 255, 255))
+texA = os.path.join(OUT, 'T_Tabela_Sokak.png'); imgA.save(texA)
+# B: çini totems for caddeler/bulvarlar, 512x1024 tiles, 8 cols x 2 rows
+BW, BH, BC, BR = 512, 1024, 8, 2
+assert len(cadde_n) <= BC * BR
+imgB = Image.new('RGB', (BW * BC, BH * BR), (246, 246, 242)); db = ImageDraw.Draw(imgB)
+BLUE, TURQ, DBLUE, RED, WH = (28, 58, 150), (40, 150, 170), (14, 30, 92), (186, 36, 40), (246, 246, 242)
+def cini(x0, y0, x1, y1):
+    db.rectangle([x0, y0, x1, y1], fill=WH)
+    st = 64
+    for gy in range(int(y0), int(y1), st):
+        for gx in range(int(x0), int(x1), st):
+            k = (gx // st + gy // st) % 2
+            cx, cy = gx + st / 2, gy + st / 2
+            if k == 0:
+                for a in range(8):
+                    ax, ay = cx + 17 * math.cos(a * math.pi / 4), cy + 17 * math.sin(a * math.pi / 4)
+                    db.ellipse([ax - 9, ay - 9, ax + 9, ay + 9], fill=BLUE)
+                db.ellipse([cx - 9, cy - 9, cx + 9, cy + 9], fill=RED); db.ellipse([cx - 4, cy - 4, cx + 4, cy + 4], fill=WH)
+            else:
+                db.line([cx, cy + 26, cx, cy - 2], fill=TURQ, width=4)
+                db.ellipse([cx - 16, cy + 6, cx - 2, cy + 14], fill=TURQ); db.ellipse([cx + 2, cy + 6, cx + 16, cy + 14], fill=TURQ)
+                db.polygon([(cx - 11, cy), (cx + 11, cy), (cx + 9, cy - 22), (cx + 3, cy - 12), (cx, cy - 26), (cx - 3, cy - 12), (cx - 9, cy - 22)], fill=RED)
+    db.rectangle([x0, y0, x1, y1], outline=DBLUE, width=6)
+for i, nm in enumerate(cadde_n):
+    cx_, cy_ = (i % BC) * BW, (i // BC) * BH
+    TILE[nm] = ('B', i % BC, i // BC)
+    cini(cx_, cy_, cx_ + BW - 1, cy_ + BH - 1)
+    px0, py0, px1, py1 = cx_ + 128, cy_ + 110, cx_ + BW - 22, cy_ + BH - 150
+    db.rectangle([px0 + 6, py0 + 6, px1 + 6, py1 + 6], fill=(170, 170, 170))
+    db.rectangle([px0, py0, px1, py1], fill=(250, 250, 250))
+    words = TRUP(nm).split(' ')
+    lines = []
+    for w_ in words:
+        if lines and len(lines[-1]) + 1 + len(w_) <= 10: lines[-1] += ' ' + w_
+        else: lines.append(w_)
+    pw = px1 - px0
+    f = fit(db, lines, pw - 50, 360, font=FS, top=70, gap=10)
+    draw_lines(db, lines, f, (px0 + px1) / 2, py0 + 70, 10, (20, 20, 20))
+    ccx, ccy = (px0 + px1) / 2, py1 - 190
+    for a in range(12):
+        ax, ay = ccx + 52 * math.cos(a * math.pi / 6 - math.pi / 2), ccy + 52 * math.sin(a * math.pi / 6 - math.pi / 2)
+        db.regular_polygon((ax, ay, 7), 5, fill=(20, 20, 20))
+    db.ellipse([ccx - 16, ccy - 22, ccx + 16, ccy + 22], fill=(20, 20, 20))
+    fk = ImageFont.truetype(FS, 34)
+    db.text((ccx, py1 - 95), 'KÜTAHYA', font=fk, fill=(20, 20, 20), anchor='mm')
+texB = os.path.join(OUT, 'T_Tabela_Cadde.png'); imgB.save(texB)
 
 # ---- geometry ----
 V, F, M, UV = [], [], [], []
-PW, PH, PT, PZ, POLE = 2.2, 0.55, 0.05, 2.75, 3.45
 def tile_uv(nm, u, v, flip):
-    c, r = TILE[nm]
+    at, c, r = TILE[nm]
     if flip: u = 1 - u
-    return ((c + u) / COLS_, 1 - (r + 1 - v) / ROWS_)
+    if at == 'A': return ((c + u) / COLS_, 1 - (r + 1 - v) / ROWS_)
+    return ((c + u) / BC, 1 - (r + 1 - v) / BR)
+CUR_C = [None]
 def quad(vs, m, uvs):
+    C = CUR_C[0]
+    if C is not None:
+        a_, b_, c_ = (mathutils.Vector(v) for v in vs[:3])
+        n_ = (b_ - a_).cross(c_ - a_)
+        fc = sum((mathutils.Vector(v) for v in vs), mathutils.Vector()) / 4
+        if n_.dot(fc - mathutils.Vector(C)) < 0: vs = vs[::-1]; uvs = uvs[::-1]
     b = len(V); V.extend(vs); F.append((b, b + 1, b + 2, b + 3)); M.append(m); UV.extend(uvs)
+import mathutils
+from shapely.strtree import STRtree
+BPOLYS = [shapely.make_valid(p) for p, t, i in bldgs]
+BTREE = STRtree(BPOLYS)
+def panel(x, y, zb, ang, w, h, th, nm, back, fm, em):
+    ca, sa = math.cos(ang), math.sin(ang)
+    def P(a, b_, c): return (x + a * ca - b_ * sa, y + a * sa + b_ * ca, zb + c)
+    hx, ht = w / 2, th / 2
+    CUR_C[0] = (x, y, zb + h / 2)
+    quad([P(-hx, ht, 0), P(-hx, ht, h), P(hx, ht, h), P(hx, ht, 0)][::-1], fm,
+         [tile_uv(nm, u, v, True) for u, v in [(0, 0), (0, 1), (1, 1), (1, 0)][::-1]])
+    if back:
+        quad([P(-hx, -ht, 0), P(hx, -ht, 0), P(hx, -ht, h), P(-hx, -ht, h)][::-1], fm,
+             [tile_uv(nm, u, v, False) for u, v in [(0, 0), (1, 0), (1, 1), (0, 1)][::-1]])
+    for a_, b2 in [((-hx, -ht), (-hx, ht)), ((hx, ht), (hx, -ht))]:
+        quad([P(a_[0], a_[1], 0), P(b2[0], b2[1], 0), P(b2[0], b2[1], h), P(a_[0], a_[1], h)], em, [(0, 0)] * 4)
+    quad([P(-hx, -ht, h), P(-hx, ht, h), P(hx, ht, h), P(hx, -ht, h)][::-1], em, [(0, 0)] * 4)
+    quad([P(-hx, -ht, 0), P(hx, -ht, 0), P(hx, ht, 0), P(-hx, ht, 0)][::-1], em, [(0, 0)] * 4)
+def wall_spot(x, y, maxd=12.0):
+    p = Point(x, y); best = None
+    for i in BTREE.query(p.buffer(maxd)):
+        g = BPOLYS[int(i)]
+        for poly in (g.geoms if hasattr(g, 'geoms') else [g]):
+            if poly.geom_type != 'Polygon': continue
+            ring = list(poly.exterior.coords)
+            for k in range(len(ring) - 1):
+                seg = LineString([ring[k], ring[k + 1]])
+                if seg.length < 1.8: continue
+                d_ = seg.distance(p)
+                if d_ < maxd and (best is None or d_ < best[0]):
+                    t_ = seg.project(p); t_ = min(max(t_, 0.9), seg.length - 0.9)
+                    q = seg.interpolate(t_); (ax, ay), (bx, by) = ring[k], ring[k + 1]
+                    L = seg.length; ux, uy = (bx - ax) / L, (by - ay) / L
+                    nx, ny = -uy, ux
+                    if poly.contains(Point(q.x + nx * 0.5, q.y + ny * 0.5)): nx, ny = -nx, -ny
+                    best = (d_, q.x, q.y, nx, ny)
+    return best
+nwall = npole = ntot = 0
 for nm, x, y, ang in signs:
     z = float(hz(x, y)) - 0.3
-    ca, sa = math.cos(ang), math.sin(ang)
-    # pole: 8-sided
-    n8 = 8; r_ = 0.05
-    for k in range(n8):
-        a0, a1 = 2 * math.pi * k / n8, 2 * math.pi * (k + 1) / n8
-        p0 = (x + r_ * math.cos(a0), y + r_ * math.sin(a0)); p1 = (x + r_ * math.cos(a1), y + r_ * math.sin(a1))
-        quad([(p0[0], p0[1], z), (p1[0], p1[1], z), (p1[0], p1[1], z + POLE), (p0[0], p0[1], z + POLE)], 1, [(0, 0)] * 4)
-    # panel centred on pole, long side along street direction
-    def P(a, b_, c): return (x + a * ca - b_ * sa, y + a * sa + b_ * ca, z + c)
-    hx, ht = PW / 2, PT / 2 + 0.06
-    z0, z1 = PZ, PZ + PH
-    # front (+side normal) and back
-    quad([P(-hx, ht, z0), P(-hx, ht, z1), P(hx, ht, z1), P(hx, ht, z0)][::-1], 0,
-         [tile_uv(nm, u, v, True) for u, v in [(0, 0), (0, 1), (1, 1), (1, 0)][::-1]])
-    quad([P(-hx, -ht, z0), P(hx, -ht, z0), P(hx, -ht, z1), P(-hx, -ht, z1)][::-1], 0,
-         [tile_uv(nm, u, v, False) for u, v in [(0, 0), (1, 0), (1, 1), (0, 1)][::-1]])
-    # edges
-    for a_, b2 in [((-hx, -ht), (-hx, ht)), ((hx, ht), (hx, -ht))]:
-        quad([P(a_[0], a_[1], z0), P(b2[0], b2[1], z0), P(b2[0], b2[1], z1), P(a_[0], a_[1], z1)], 1, [(0, 0)] * 4)
-    quad([P(-hx, -ht, z1), P(-hx, ht, z1), P(hx, ht, z1), P(hx, -ht, z1)][::-1], 1, [(0, 0)] * 4)
-    quad([P(-hx, -ht, z0), P(hx, -ht, z0), P(hx, ht, z0), P(-hx, ht, z0)][::-1], 1, [(0, 0)] * 4)
+    if nm.endswith('Sokak'):
+        ws = wall_spot(x, y)
+        if ws:
+            _, qx, qy, nx, ny = ws
+            zq = float(hz(qx, qy)) - 0.3
+            panel(qx + nx * 0.03, qy + ny * 0.03, zq + 2.6, math.atan2(-nx, ny), 1.4, 0.36, 0.04, nm, False, 0, 1)
+            nwall += 1; continue
+        CUR_C[0] = (x, y, z + 1.7)
+        for k in range(8):
+            a0, a1 = 2 * math.pi * k / 8, 2 * math.pi * (k + 1) / 8
+            p0 = (x + 0.05 * math.cos(a0), y + 0.05 * math.sin(a0)); p1 = (x + 0.05 * math.cos(a1), y + 0.05 * math.sin(a1))
+            quad([(p0[0], p0[1], z), (p1[0], p1[1], z), (p1[0], p1[1], z + 3.45), (p0[0], p0[1], z + 3.45)], 1, [(0, 0)] * 4)
+        panel(x, y, z + 2.75, ang, 2.0, 0.5, 0.17, nm, True, 0, 1); npole += 1
+    else:
+        panel(x, y, z, ang + math.pi / 2, 1.25, 2.5, 0.24, nm, True, 2, 3); ntot += 1
+print('wall', nwall, 'pole', npole, 'totem', ntot)
 me = bpy.data.meshes.new('KT_Tabela'); me.from_pydata(V, [], F)
-mY = bpy.data.materials.new('M_TabelaYazi'); mY.use_nodes = True
-bs_ = mY.node_tree.nodes['Principled BSDF']; tn = mY.node_tree.nodes.new('ShaderNodeTexImage'); tn.image = bpy.data.images.load(texp)
-mY.node_tree.links.new(tn.outputs['Color'], bs_.inputs['Base Color']); bs_.inputs['Roughness'].default_value = 0.5
-mD = bpy.data.materials.new('M_TabelaDirek'); mD.use_nodes = True
-mD.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.45, 0.47, 0.5, 1); mD.diffuse_color = (0.45, 0.47, 0.5, 1)
-me.materials.append(mY); me.materials.append(mD)
+def texmat(name, path):
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    bs_ = m.node_tree.nodes['Principled BSDF']; tn = m.node_tree.nodes.new('ShaderNodeTexImage'); tn.image = bpy.data.images.load(path)
+    m.node_tree.links.new(tn.outputs['Color'], bs_.inputs['Base Color']); bs_.inputs['Roughness'].default_value = 0.45
+    return m
+def colmat(name, c):
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = c + (1,); m.diffuse_color = c + (1,); return m
+for m in (texmat('M_TabelaSokak', texA), colmat('M_TabelaDirek', (0.45, 0.47, 0.5)), texmat('M_TabelaCadde', texB), colmat('M_TabelaCini', (0.06, 0.12, 0.42))):
+    me.materials.append(m)
 me.polygons.foreach_set('material_index', np.asarray(M, np.int32))
 uvl = me.uv_layers.new(name='UVMap'); uvl.data.foreach_set('uv', np.asarray(UV, np.float32).ravel())
 me.validate(); me.update()
