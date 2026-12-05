@@ -2660,6 +2660,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     const n = night && S.mode === 'kutahya';
     for (const m of KT.winMats || []) { m.emissive.setHex(n ? 0xffffff : 0x000000); }
     if (KT.lampHead) KT.lampHead.material.emissiveIntensity = n ? 3 : 0.4;
+    for (const m of KT.plateMats || []) m.emissive.setHex(n ? 0xbbbbbb : 0x333333);
     if (KT.pools) KT.pools.visible = n;
     if (KT.clockMat) KT.clockMat.emissive.setHex(n ? 0x8a8070 : 0x000000);
   }
@@ -2703,12 +2704,13 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     KT.names = [];
     for (const q of d.mosques || []) if (q.n) KT.names.push({ n: ktNiceName(q.n), x: q.x, z: q.z, y: q.y + Math.max(2.5, Math.min(11, q.r)) * 1.4 + 3, k: 'cami' });
     const add = (n, x, z, h, k) => KT.names.push({ n, x, z, y: ktHeight(x, z) + h, k });
-    add('Ulu Camii', -495.9, 342.7, 32, 'cami'); add('Saat Kulesi', 417.8, 96.9, 31, 'yer'); add('Kütahya Kalesi', -890.1, 129.5, 16, 'yer');
+    for (const q of d.schools || []) add(q.n, q.x, q.z, 15, 'okul');
+    add('Ulu Camii', -495.9, 342.7, 32, 'cami'); add('Kütahya Valiliği', 252.1, 29.0, 22, 'kurum'); add('Saat Kulesi', 417.8, 96.9, 31, 'yer'); add('Kütahya Kalesi', -890.1, 129.5, 16, 'yer');
     const grp = new THREE.Group(); KT.nameG = grp; ktG.add(grp);
     for (const it of KT.names) {
       const c = document.createElement('canvas'), g = c.getContext('2d'); g.font = 'bold 40px Inter, sans-serif';
       const w = Math.ceil(g.measureText(it.n).width) + 48; c.width = w; c.height = 64;
-      g.fillStyle = it.k === 'cami' ? 'rgba(18,70,60,0.88)' : 'rgba(30,40,90,0.88)';
+      g.fillStyle = it.k === 'cami' ? 'rgba(18,70,60,0.88)' : it.k === 'okul' ? 'rgba(170,70,10,0.9)' : it.k === 'kurum' ? 'rgba(140,20,30,0.9)' : 'rgba(30,40,90,0.88)';
       g.beginPath(); g.roundRect(2, 2, w - 4, 60, 14); g.fill();
       g.strokeStyle = '#e9d39a'; g.lineWidth = 3; g.stroke();
       g.font = 'bold 40px Inter, sans-serif'; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(it.n, w / 2, 34);
@@ -2716,6 +2718,37 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, fog: false }));
       sp.scale.set(w / 64 * 2.6, 2.6, 1); sp.position.set(it.x, it.y, it.z); sp.renderOrder = 5;
       it.sp = sp; grp.add(sp);
+      if (it.k !== 'yer') ktWallPlates(it, c);
+    }
+  }
+  // name plates fixed on the mosque walls (the longest walls of its footprint), readable when driving past
+  function ktWallPlates(it, canvas) {
+    let best = null;
+    for (const n of KT.near(it.x, it.z, 30)) { const b = KT.blds[n]; if (ktInside(b, it.x, it.z)) { best = b; break; } }
+    if (!best) {   // centre may sit in a courtyard: take the closest footprint
+      let bd = 1e9;
+      for (const n of KT.near(it.x, it.z, 40)) { const b = KT.blds[n], d = Math.hypot((b.x0 + b.x1) / 2 - it.x, (b.z0 + b.z1) / 2 - it.z); if (d < bd) { bd = d; best = b; } }
+    }
+    if (!best) return;
+    const edges = [];
+    for (let i = 0; i < best.xs.length; i++) {
+      const j = (i + 1) % best.xs.length, ax = best.xs[i], az = best.zs[i], bx = best.xs[j], bz = best.zs[j], L = Math.hypot(bx - ax, bz - az);
+      if (L > 4.5) edges.push({ ax, az, bx, bz, L });
+    }
+    edges.sort((p, q) => q.L - p.L);
+    const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0x333333, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 });
+    KT.plateMats = KT.plateMats || []; KT.plateMats.push(mat);
+    const asp = canvas.width / canvas.height;
+    for (const e of edges.slice(0, 4)) {
+      const mx = (e.ax + e.bx) / 2, mz = (e.az + e.bz) / 2, ux = (e.bx - e.ax) / e.L, uz = (e.bz - e.az) / e.L;
+      let nx = uz, nz = -ux;   // outward normal: the side that is not inside the footprint
+      if (ktInside(best, mx + nx * 0.8, mz + nz * 0.8)) { nx = -nx; nz = -nz; }
+      const h = Math.min(1.5, (e.L * 0.8) / asp), w = h * asp;
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      pl.position.set(mx + nx * 0.62, ktHeight(mx, mz) + 3.6, mz + nz * 0.62);
+      pl.rotation.y = Math.atan2(nx, nz);
+      KT.nameG.add(pl);
     }
   }
   function ktNamesStep() {   // only show plates within 260 m, so the sky does not fill with text
@@ -3569,10 +3602,10 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.strokeText(txt, f.X(x), f.Z(z)); g.fillStyle = col; g.fillText(txt, f.X(x), f.Z(z));
     };
     for (const it of KT.names || []) {
-      g.fillStyle = it.k === 'cami' ? '#5fd3a8' : '#9fb4ff'; g.beginPath(); g.arc(f.X(it.x), f.Z(it.z), 5, 0, Math.PI * 2); g.fill();
+      g.fillStyle = it.k === 'cami' ? '#5fd3a8' : it.k === 'okul' ? '#ffa04a' : it.k === 'kurum' ? '#ff6b6b' : '#9fb4ff'; g.beginPath(); g.arc(f.X(it.x), f.Z(it.z), 5, 0, Math.PI * 2); g.fill();
       g.font = 'bold 13px Inter, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.8)';
       const hw = g.measureText(it.n).width / 2 + 3, lx = Math.max(hw, Math.min(f.W - hw, f.X(it.x)));
-      g.strokeText(it.n, lx, f.Z(it.z) - 9); g.fillStyle = it.k === 'cami' ? '#bff5df' : '#d3dcff'; g.fillText(it.n, lx, f.Z(it.z) - 9);
+      g.strokeText(it.n, lx, f.Z(it.z) - 9); g.fillStyle = it.k === 'cami' ? '#bff5df' : it.k === 'okul' ? '#ffd2a8' : it.k === 'kurum' ? '#ffc2c2' : '#d3dcff'; g.fillText(it.n, lx, f.Z(it.z) - 9);
     }
     g.fillStyle = '#3aa0c8'; g.beginPath(); g.arc(f.X(KT.vase[0]), f.Z(KT.vase[1]), 7, 0, Math.PI * 2); g.fill();
     label('Vazo', KT.vase[0], KT.vase[1] - 14, '#9fdcf2');
@@ -3594,6 +3627,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     if (KT.otogar) {
       const km = (Math.hypot(S.pos.x - KT.otogar[0], S.pos.z - KT.otogar[1]) / 1000).toFixed(1);
       g.font = 'bold 22px Inter, sans-serif'; g.textAlign = 'left'; g.fillStyle = '#ffd24a'; g.fillText('Otogara ' + km + ' km', 16, 34);
+      g.font = 'bold 15px Inter, sans-serif'; g.fillStyle = '#5fd3a8'; g.fillText('● Cami', 16, 60); g.fillStyle = '#ffa04a'; g.fillText('● Okul', 86, 60); g.fillStyle = '#9fb4ff'; g.fillText('● Tarihi yer', 152, 60);
     }
     bigRaf = requestAnimationFrame(bigDraw);
   }

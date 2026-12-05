@@ -718,12 +718,12 @@ for nm in ('KT_Zemin', 'KT_Yollar', 'KT_Kaldirim', 'KT_Meydan'):
     if o:
         for p in o.data.polygons: p.use_smooth = True
         if nm == 'KT_Zemin' and o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])
-for blend, nm in (('/tmp/kt/out_simgeler/simgeler.blend', 'KT_Simgeler'), ('/tmp/kt/out_tabela/tabela.blend', 'KT_Tabela')):
+for blend, nm in (('/tmp/kt/out_simgeler/simgeler.blend', 'KT_Simgeler'), ('/tmp/kt/out_tabela/tabela.blend', 'KT_Tabela'), ('/tmp/kt/out_valilik/valilik.blend', 'KT_Valilik')):
     with bpy.data.libraries.load(blend, link=False) as (src, dst): dst.objects = [nm]
     for o in dst.objects:
         if o: bpy.context.scene.collection.objects.link(o)
 bpy.ops.object.select_all(action='DESELECT')
-keep = ['KT_Simgeler', 'KT_Tabela', 'KT_Zemin', 'KT_Yollar', 'KT_Kaldirim', 'KT_Meydan', 'KT_Binalar_v6', 'KT_Serit', 'KT_Vazo', 'KT_Otogar']
+keep = ['KT_Simgeler', 'KT_Tabela', 'KT_Zemin', 'KT_Yollar', 'KT_Kaldirim', 'KT_Meydan', 'KT_Binalar_v6', 'KT_Serit', 'KT_Vazo', 'KT_Otogar', 'KT_Valilik']
 for nm in keep:
     o = bpy.data.objects.get(nm)
     if o: o.select_set(True)
