@@ -409,6 +409,39 @@ for i in range(b, len(V) - 1):
 cyl(sx_, sy_, zs_ + 26.4, 1.5, 0.07, 6, 'M_Kursun')
 print('saat kulesi', round(sx_, 1), round(sy_, 1), 'z', round(zs_, 1))
 
+# ---------- 4) other mosques: dome + minaret on top of the v6 block ----------
+osm_tags = {}
+for w in root.iter('way'): osm_tags[w.get('id')] = {x.get('k'): x.get('v') for x in w.findall('tag')}
+mins_xy = [proj(m['lat'], m['lon']) for m in minarets]
+nmos = 0
+for wid, t in osm_tags.items():
+    if t.get('building') != 'mosque' or wid == '192214685': continue
+    g = osm_way.get(wid, [])
+    if len(g) < 4: continue
+    poly = Polygon(g).buffer(0)
+    if poly.area < 25: continue
+    cxm, cym = poly.centroid.x, poly.centroid.y
+    if abs(cxm) > HX + 50 or abs(cym) > HY + 50: continue
+    ext = np.array(poly.exterior.coords)
+    zf = float(hz(ext[:, 0], ext[:, 1]).max()) + 0.15
+    ztop = zf + 3.1 * 3 + 0.3
+    rr_ = poly.minimum_rotated_rectangle; rc_ = list(rr_.exterior.coords)[:4]
+    sides = sorted([math.hypot(rc_[1][0] - rc_[0][0], rc_[1][1] - rc_[0][1]), math.hypot(rc_[2][0] - rc_[1][0], rc_[2][1] - rc_[1][1])])
+    r = max(2.0, min(sides[0] * 0.38, 11.0))
+    # dome sits over the inner part of the footprint
+    ip = poly.buffer(-r * 0.6)
+    dx, dy = (ip.centroid.x, ip.centroid.y) if not ip.is_empty else (cxm, cym)
+    dome(dx, dy, ztop, r, 'M_Kursun', seg=20, rings=7, drum=max(0.8, r * 0.18), mdrum='M_CamiTas', wins=8 if r > 4 else 0)
+    # minaret: skip if an OSM minaret is already close; else at the corner farthest from the road
+    if not any(math.hypot(mx_ - cxm, my_ - cym) < 30 for mx_, my_ in mins_xy):
+        best = max(rc_, key=lambda p: road_poly.distance(Point(p)))
+        vx, vy = best[0] - cxm, best[1] - cym; vl = math.hypot(vx, vy) or 1
+        mx_, my_ = best[0] + vx / vl * 1.4, best[1] + vy / vl * 1.4
+        hgt = 22.0 + min(14.0, poly.area / 40.0)
+        minaret(mx_, my_, float(hz(mx_, my_)), h=hgt, r=0.9 + min(0.5, poly.area / 1500.0))
+    nmos += 1
+print('other mosques', nmos)
+
 # ---------- build mesh, fix normals, box-project UVs ----------
 me = bpy.data.meshes.new('KT_Simgeler'); me.from_pydata([tuple(map(float, v)) for v in V], [], F)
 me.polygons.foreach_set('material_index', np.asarray(FM, np.int32))
