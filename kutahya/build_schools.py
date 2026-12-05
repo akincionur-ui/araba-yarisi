@@ -18,6 +18,30 @@ for e in list(r.iter('node')) + list(r.iter('way')):
     x, z = (lo - LON0) * KX, -(la - LAT0) * KY
     if any(o['n'] == nm and math.hypot(o['x'] - x, o['z'] - z) < 150 for o in out): continue
     out.append({'n': nm, 'x': round(x, 1), 'z': round(z, 1)})
-d = json.load(open(sys.argv[2])); d['schools'] = out
+# schools missing from OSM (no building drawn there either), located by Onur on Google Maps: add a school block facing the nearest road
+EXTRA = [('Fuat Paşa Ortaokulu', 39.422073, 29.983991, 36.0, 14.0, 4)]   # photo: 4 floors, 16 classrooms
+d = json.load(open(sys.argv[2]))
+d.pop('buildings_osm', None)
+if 'nOsmBld' in d: d['buildings'] = d['buildings'][:d['nOsmBld']]
+d['nOsmBld'] = len(d['buildings'])
+d['extraBlds'] = []
+for nm, la, lo, L, Wd, fl in EXTRA:
+    x, z = (lo - LON0) * KX, -(la - LAT0) * KY
+    best, bd = None, 1e9   # nearest road segment gives the facade direction
+    for e in d['roads']:
+        p = e['p']
+        for k in range(0, len(p) - 2, 2):
+            ax, az, bx, bz = p[k], p[k + 1], p[k + 2], p[k + 3]; vx, vz = bx - ax, bz - az; l2 = vx * vx + vz * vz or 1
+            t = max(0, min(1, ((x - ax) * vx + (z - az) * vz) / l2)); qx, qz = ax + vx * t, az + vz * t
+            dd = math.hypot(x - qx, z - qz)
+            if dd < bd: bd, best = dd, (vx, vz)
+    ang = math.atan2(best[1], best[0]); ux, uz = math.cos(ang), math.sin(ang); nx, nz = -uz, ux
+    ring = []
+    for a, b in ((-L / 2, -Wd / 2), (L / 2, -Wd / 2), (L / 2, Wd / 2), (-L / 2, Wd / 2)):
+        ring += [round(x + ux * a + nx * b, 2), round(z + uz * a + nz * b, 2)]
+    d['buildings'].append(ring)
+    d['extraBlds'].append({'n': nm, 'ring': ring, 'floors': fl})
+    out = [o for o in out if o['n'] != nm] + [{'n': nm, 'x': round(x, 1), 'z': round(z, 1)}]
+d['schools'] = out
 json.dump(d, open(sys.argv[2], 'w'), separators=(',', ':'))
 print(len(out), [o['n'] for o in out])

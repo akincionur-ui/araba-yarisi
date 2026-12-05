@@ -2600,6 +2600,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       const stone = new THREE.MeshStandardMaterial({ color: 0xe9e4d8, roughness: 0.85 });
       const gold = new THREE.MeshStandardMaterial({ color: 0xd8b24a, roughness: 0.35, metalness: 0.8 });
       const gL = [], gS = [], gG = [];
+      ktExtraBlds(d);
       ktNames(d);
       for (const q of d.mosques || []) {
         const r = Math.max(2.5, Math.min(11, q.r));
@@ -2694,6 +2695,59 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     }
   }
   // names of mosques and landmarks: floating plates in the city, labels on the maps
+  // buildings that OSM does not have (Fuat Paşa Ortaokulu, drawn after Onur's photo):
+  // 4 floors, white walls with ochre-yellow panels framed in orange, white PVC windows, low hip roof with dark eaves
+  function ktExtraBlds(d) {
+    for (const b of d.extraBlds || []) {
+      const r = b.ring, FH = 3.4, H = b.floors * FH + 1.0, BAY = 6.0;
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
+      const fl = b.floors, ph = 512 / (fl + 0.3);   // pixel height of a floor; a plinth band at the bottom
+      g.fillStyle = '#ecebe6'; g.fillRect(0, 0, 512, 512);
+      // right bay: yellow panel framed in orange across the upper floors
+      g.fillStyle = '#e39a2e'; g.fillRect(268, 8, 236, 512 - ph * 1.3 - 4);
+      g.fillStyle = '#e7b23c'; g.fillRect(276, 14, 220, 512 - ph * 1.3 - 16);
+      g.fillStyle = '#d8d6cf'; g.fillRect(0, 512 - ph * 0.3, 512, ph * 0.3);   // plinth
+      for (let f = 0; f < fl; f++) {
+        const y = 512 - ph * 0.3 - (f + 1) * ph;
+        for (const x0 of [40, 150, 296, 406]) {
+          g.fillStyle = '#ffffff'; g.fillRect(x0, y + ph * 0.22, 74, ph * 0.56);
+          g.fillStyle = '#2d3c4c'; g.fillRect(x0 + 5, y + ph * 0.22 + 5, 64, ph * 0.56 - 10);
+          g.fillStyle = '#ffffff'; g.fillRect(x0 + 34, y + ph * 0.22, 5, ph * 0.56); g.fillRect(x0, y + ph * 0.40, 74, 4);
+          g.fillStyle = '#c9c6bd'; g.fillRect(x0 - 4, y + ph * 0.78, 82, 5);
+        }
+      }
+      g.fillStyle = 'rgba(0,0,0,0.07)'; g.fillRect(254, 0, 6, 512);   // pilaster shadow between bays
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = 4;
+      const wall = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
+      let y0 = 1e9; for (let i = 0; i < r.length; i += 2) y0 = Math.min(y0, ktHeight(r[i], r[i + 1]));
+      y0 -= 0.5; const yt = y0 + H;
+      const pos = [], uv = [];
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4, ax = r[2 * i], az = r[2 * i + 1], bx = r[2 * j], bz = r[2 * j + 1], L = Math.hypot(bx - ax, bz - az), u = Math.max(1, Math.round(L / (2 * BAY)));
+        pos.push(ax, y0, az, bx, y0, bz, bx, yt, bz, ax, y0, az, bx, yt, bz, ax, yt, az);
+        uv.push(0, 0, u, 0, u, 1, 0, 0, u, 1, 0, 1);
+      }
+      const gw = new THREE.BufferGeometry(); gw.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gw.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); gw.computeVertexNormals();
+      wall.side = THREE.DoubleSide; const mw = new THREE.Mesh(gw, wall);
+      // low hip roof with an overhang and dark eaves
+      const cx = (r[0] + r[2] + r[4] + r[6]) / 4, cz = (r[1] + r[3] + r[5] + r[7]) / 4, ov = 0.9;
+      const P = [0, 1, 2, 3].map(i => { const x = r[2 * i], z = r[2 * i + 1], dx = x - cx, dz = z - cz, l = Math.hypot(dx, dz); return [x + dx / l * ov * 1.4, z + dz / l * ov * 1.4]; });
+      const ux = (r[2] - r[0]), uz = (r[3] - r[1]), Lr = Math.hypot(ux, uz), k = (Lr / 2 - 4) / Lr;
+      const R1 = [cx - ux * k, cz - uz * k], R2 = [cx + ux * k, cz + uz * k], rh = 2.2;
+      const rp = [];
+      const tri = (a, b2, c2) => rp.push(...a, ...b2, ...c2);
+      const v = (p, y) => [p[0], y, p[1]];
+      tri(v(P[0], yt), v(P[1], yt), v(R2, yt + rh)); tri(v(P[0], yt), v(R2, yt + rh), v(R1, yt + rh));
+      tri(v(P[2], yt), v(P[3], yt), v(R1, yt + rh)); tri(v(P[2], yt), v(R1, yt + rh), v(R2, yt + rh));
+      tri(v(P[1], yt), v(P[2], yt), v(R2, yt + rh)); tri(v(P[3], yt), v(P[0], yt), v(R1, yt + rh));
+      const grf = new THREE.BufferGeometry(); grf.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); grf.computeVertexNormals();
+      const mr = new THREE.Mesh(grf, new THREE.MeshStandardMaterial({ color: 0x6b5a52, roughness: 0.8, side: THREE.DoubleSide }));
+      const ep = []; for (let i = 0; i < 4; i++) { const a = P[i], b2 = P[(i + 1) % 4]; ep.push(...v(a, yt - 0.45), ...v(b2, yt - 0.45), ...v(b2, yt), ...v(a, yt - 0.45), ...v(b2, yt), ...v(a, yt)); }
+      const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3)); ge.computeVertexNormals();
+      const me = new THREE.Mesh(ge, new THREE.MeshStandardMaterial({ color: 0x4a3328, roughness: 0.7, side: THREE.DoubleSide }));
+      mw.castShadow = mr.castShadow = true; mw.receiveShadow = true; ktG.add(mw, mr, me);
+    }
+  }
   function ktNiceName(n) {
     n = n.replace(/\s*\(\s*/g, ' (').replace(/\s*\)\s*/g, ') ').trim();
     n = n.split(' ').map(w => w.startsWith('(') ? '(' + w.charAt(1).toLocaleUpperCase('tr') + w.slice(2) : w.charAt(0).toLocaleUpperCase('tr') + w.slice(1)).join(' ');
