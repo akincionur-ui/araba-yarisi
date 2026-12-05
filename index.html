@@ -2454,10 +2454,57 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       fetch('assets/kutahya.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
       loadB64('assets/kutahya.glb.b64.txt').then(buf => gltfLoader.parseAsync(buf, ''))
     ]).then(([d, gltf]) => {
-      ktBuild(d, gltf); KT.ready = true;
+      ktBuild(d, gltf); ktChunk(ktG, 320); KT.ready = true;
       if (S.mode === 'kutahya') { reset(); refreshGarage(); toast('Kütahya hazır'); }
     }).catch(e => { KT.loading = null; toast('Kütahya yüklenemedi, tekrar dene'); console.error(e); });
     return KT.loading;
+  }
+  // split the big city meshes and instanced trees/lamps into ~320 m cells so the camera only draws what is in view
+  function ktChunk(root, cell) {
+    const big = [], inst = [], v = new THREE.Vector3(), M = new THREE.Matrix4();
+    root.traverse(o => {
+      if (o.isInstancedMesh) { if (o.count > 300) inst.push(o); }
+      else if (o.isMesh && o.geometry.index && o.geometry.index.count > 30000) big.push(o);
+    });
+    root.updateMatrixWorld(true);
+    for (const m of big) {
+      const g = m.geometry, pos = g.attributes.position, idx = g.index.array, buckets = new Map();
+      for (let i = 0; i < idx.length; i += 3) {
+        v.fromBufferAttribute(pos, idx[i]).applyMatrix4(m.matrixWorld);
+        const k = Math.floor(v.x / cell) + ',' + Math.floor(v.z / cell);
+        let b = buckets.get(k); if (!b) buckets.set(k, b = []); b.push(idx[i], idx[i + 1], idx[i + 2]);
+      }
+      if (buckets.size < 2) continue;
+      for (const b of buckets.values()) {
+        const ng = new THREE.BufferGeometry();
+        for (const a in g.attributes) ng.setAttribute(a, g.attributes[a]);
+        ng.setIndex(new THREE.BufferAttribute(pos.count > 65535 ? new Uint32Array(b) : new Uint16Array(b), 1));
+        const bb = new THREE.Box3();
+        for (const j of b) bb.expandByPoint(v.fromBufferAttribute(pos, j));
+        ng.boundingBox = bb; ng.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
+        const nm = new THREE.Mesh(ng, m.material);
+        nm.name = m.name; nm.position.copy(m.position); nm.quaternion.copy(m.quaternion); nm.scale.copy(m.scale);
+        nm.castShadow = m.castShadow; nm.receiveShadow = m.receiveShadow; nm.renderOrder = m.renderOrder;
+        m.parent.add(nm);
+      }
+      m.parent.remove(m);
+    }
+    for (const im of inst) {
+      const buckets = new Map();
+      for (let i = 0; i < im.count; i++) {
+        im.getMatrixAt(i, M); v.setFromMatrixPosition(M);
+        const k = Math.floor(v.x / cell) + ',' + Math.floor(v.z / cell);
+        let b = buckets.get(k); if (!b) buckets.set(k, b = []); b.push(i);
+      }
+      const C = new THREE.Color();
+      for (const b of buckets.values()) {
+        const n = new THREE.InstancedMesh(im.geometry, im.material, b.length);
+        b.forEach((i, j) => { im.getMatrixAt(i, M); n.setMatrixAt(j, M); if (im.instanceColor) { im.getColorAt(i, C); n.setColorAt(j, C); } });
+        n.castShadow = im.castShadow; n.receiveShadow = im.receiveShadow; n.computeBoundingSphere();
+        im.parent.add(n);
+      }
+      im.parent.remove(im);
+    }
   }
   function ktBuild(d, gltf) {
     const low = quality === 'low';
@@ -2473,7 +2520,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     const g = d.grid, bin = atob(g.h), hb = new Int16Array(bin.length / 2);
     for (let i = 0; i < hb.length; i++) hb[i] = (bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8)) << 16 >> 16;
     ktRoads(d);
-    KT.g = g; KT.h = hb; KT.bounds = d.bounds; KT.start = d.start; KT.vase = d.vase;
+    KT.g = g; KT.h = hb; KT.bounds = d.bounds; KT.start = d.start; KT.vase = d.vase; KT.otogar = d.otogar;
     // buildings: rings of x,z pairs, hashed by 20 m cells for collision and the minimap
     const C = 20, hash = new Map(), key = (i, j) => i * 100003 + j;
     KT.blds = d.buildings.map(r => {
@@ -2672,6 +2719,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
   function setMode(m) {
     S.mode = m;
     ktG.visible = m === 'kutahya'; if (m === 'kutahya') ktLoad();
+    camera.far = m === 'kutahya' ? 1100 : 6000; camera.updateProjectionMatrix();
     for (const o of raceObjs) o.visible = m === 'race';
     cruiseG.visible = m === 'cruise';
     rivalsG.visible = m === 'race';
@@ -3454,6 +3502,13 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
         }
         g.fillStyle = '#3aa0c8'; g.beginPath(); g.arc(X(KT.vase[0]), Z(KT.vase[1]), Math.max(3, KT.vase[2] * k), 0, Math.PI * 2); g.fill();
         g.fillStyle = '#e8e8e8'; for (const t of ktTraffic) { g.beginPath(); g.arc(X(t.pos.x), Z(t.pos.z), 2.4, 0, Math.PI * 2); g.fill(); }
+        if (KT.otogar) {   // otogar marker, pinned to the rim when off the map
+          let ox = X(KT.otogar[0]) - MS / 2, oz = Z(KT.otogar[1]) - MS / 2; const od = Math.hypot(ox, oz), rim = MS / 2 - 14;
+          if (od > rim) { ox *= rim / od; oz *= rim / od; }
+          g.font = '13px sans-serif'; g.textAlign = 'center'; g.fillText('🚌', MS / 2 + ox, MS / 2 + oz + 5);
+          if (od > rim) { g.fillStyle = '#ffd24a'; g.font = 'bold 9px Inter, sans-serif'; g.fillText((Math.hypot(S.pos.x - KT.otogar[0], S.pos.z - KT.otogar[1]) / 1000).toFixed(1) + ' km', MS / 2 + ox * 0.78, MS / 2 + oz * 0.78 + 3); }
+          else { g.fillStyle = '#ffd24a'; g.font = 'bold 10px Inter, sans-serif'; g.fillText('OTOGAR', MS / 2 + ox, MS / 2 + oz - 9); }
+        }
       }
     } else if (S.mode === 'cruise') {
       g.fillStyle = '#3c434d';
