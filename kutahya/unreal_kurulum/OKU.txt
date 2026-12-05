@@ -1,0 +1,8 @@
+KÜTAHYA - UNREAL KURULUMU
+1) Bu klasörü örneğin C:\Kutahya\KT_Kurulum olarak çıkar.
+2) Unreal'da projeyi ve Kutahya haritasını aç.
+3) Tools > Execute Python Script > kurulum.py
+   (Menüde yoksa: Edit > Plugins > "Python Editor Script Plugin" aç, Unreal'ı yeniden başlat.)
+4) Bitince çıkan pencerede her adımın yanında ✓ ya da ✗ görünür. ✗ varsa kurulum_log.txt dosyasının fotoğrafını gönder.
+Gece için: gece.py   Gündüze dönmek için: gunduz.py
+Tekrar çalıştırmak güvenli: önce kendi koyduklarını siler.
