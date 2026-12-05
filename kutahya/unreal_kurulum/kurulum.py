@@ -251,6 +251,16 @@ def s_trafik():
         except Exception: pass
     log('%d trafik arabası kondu' % len(VERI['routes']))
 
+def s_harita():
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    w = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    if w and 'kutahya' in w.get_name().lower(): log('açık harita: ' + w.get_name()); return
+    for p in EAL.list_assets('/Game', recursive=True):
+        base = p.split('/')[-1].split('.')[0]
+        if base.lower() == 'kutahya' and isinstance(EAL.find_asset_data(p).get_asset(), unreal.World):
+            les.load_level(p.split('.')[0]); log('Kutahya haritası açıldı: ' + p); return
+    raise RuntimeError('Kutahya haritası bulunamadı; önce haritayı açıp betiği öyle çalıştır')
+step('Kutahya haritasını aç', s_harita)
 step('Temizlik (eski kopyalar, KT_Tarihi)', s_temizle)
 step('Parçaları içe al ve yerleştir', s_parcalar)
 step('Yeni bölgede eski zemin malzemeleri', s_zemin_malzeme)
