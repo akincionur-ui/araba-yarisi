@@ -2600,6 +2600,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       const stone = new THREE.MeshStandardMaterial({ color: 0xe9e4d8, roughness: 0.85 });
       const gold = new THREE.MeshStandardMaterial({ color: 0xd8b24a, roughness: 0.35, metalness: 0.8 });
       const gL = [], gS = [], gG = [];
+      ktNames(d);
       for (const q of d.mosques || []) {
         const r = Math.max(2.5, Math.min(11, q.r));
         gS.push(new THREE.CylinderGeometry(r * 1.02, r * 1.05, r * 0.35, 24).translate(q.x, q.y + r * 0.17, q.z));
@@ -2691,7 +2692,42 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       cp.y = Math.max(cp.y, S.pos.y + 2.2 + (1 - hit) * 2.5);   // rise a little when pulled in, so the car stays in view
     }
   }
+  // names of mosques and landmarks: floating plates in the city, labels on the maps
+  function ktNiceName(n) {
+    n = n.replace(/\s*\(\s*/g, ' (').replace(/\s*\)\s*/g, ') ').trim();
+    n = n.split(' ').map(w => w.startsWith('(') ? '(' + w.charAt(1).toLocaleUpperCase('tr') + w.slice(2) : w.charAt(0).toLocaleUpperCase('tr') + w.slice(1)).join(' ');
+    if (/ Cami$/.test(n)) n += 'i';
+    return n.replace(/Camii \((.+)\)$/, '($1)');
+  }
+  function ktNames(d) {
+    KT.names = [];
+    for (const q of d.mosques || []) if (q.n) KT.names.push({ n: ktNiceName(q.n), x: q.x, z: q.z, y: q.y + Math.max(2.5, Math.min(11, q.r)) * 1.4 + 3, k: 'cami' });
+    const add = (n, x, z, h, k) => KT.names.push({ n, x, z, y: ktHeight(x, z) + h, k });
+    add('Ulu Camii', -495.9, 342.7, 32, 'cami'); add('Saat Kulesi', 417.8, 96.9, 31, 'yer'); add('Kütahya Kalesi', -890.1, 129.5, 16, 'yer');
+    const grp = new THREE.Group(); KT.nameG = grp; ktG.add(grp);
+    for (const it of KT.names) {
+      const c = document.createElement('canvas'), g = c.getContext('2d'); g.font = 'bold 40px Inter, sans-serif';
+      const w = Math.ceil(g.measureText(it.n).width) + 48; c.width = w; c.height = 64;
+      g.fillStyle = it.k === 'cami' ? 'rgba(18,70,60,0.88)' : 'rgba(30,40,90,0.88)';
+      g.beginPath(); g.roundRect(2, 2, w - 4, 60, 14); g.fill();
+      g.strokeStyle = '#e9d39a'; g.lineWidth = 3; g.stroke();
+      g.font = 'bold 40px Inter, sans-serif'; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(it.n, w / 2, 34);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, fog: false }));
+      sp.scale.set(w / 64 * 2.6, 2.6, 1); sp.position.set(it.x, it.y, it.z); sp.renderOrder = 5;
+      it.sp = sp; grp.add(sp);
+    }
+  }
+  function ktNamesStep() {   // only show plates within 260 m, so the sky does not fill with text
+    if (!KT.names) return;
+    for (const it of KT.names) {
+      const dd = Math.hypot(it.x - S.pos.x, it.z - S.pos.z);
+      it.sp.visible = dd < 260;
+      if (it.sp.visible) it.sp.material.opacity = Math.min(1, (260 - dd) / 60);
+    }
+  }
   function ktStep(dt) {
+    ktNamesStep();
     if (!KT.ready) { S.speed = 0; return; }
     ktTrafficStep(dt);
     if (KT.clockDraw && ((KT.ct = (KT.ct || 0) + dt) > 5)) { KT.ct = 0; KT.clockDraw(); }
@@ -3532,6 +3568,12 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       g.font = 'bold 20px Inter, sans-serif'; g.textAlign = 'center';
       g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.strokeText(txt, f.X(x), f.Z(z)); g.fillStyle = col; g.fillText(txt, f.X(x), f.Z(z));
     };
+    for (const it of KT.names || []) {
+      g.fillStyle = it.k === 'cami' ? '#5fd3a8' : '#9fb4ff'; g.beginPath(); g.arc(f.X(it.x), f.Z(it.z), 5, 0, Math.PI * 2); g.fill();
+      g.font = 'bold 13px Inter, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.8)';
+      const hw = g.measureText(it.n).width / 2 + 3, lx = Math.max(hw, Math.min(f.W - hw, f.X(it.x)));
+      g.strokeText(it.n, lx, f.Z(it.z) - 9); g.fillStyle = it.k === 'cami' ? '#bff5df' : '#d3dcff'; g.fillText(it.n, lx, f.Z(it.z) - 9);
+    }
     g.fillStyle = '#3aa0c8'; g.beginPath(); g.arc(f.X(KT.vase[0]), f.Z(KT.vase[1]), 7, 0, Math.PI * 2); g.fill();
     label('Vazo', KT.vase[0], KT.vase[1] - 14, '#9fdcf2');
     if (KT.otogar) { g.font = '30px sans-serif'; g.textAlign = 'center'; g.fillText('🚌', f.X(KT.otogar[0]), f.Z(KT.otogar[1]) + 10); label('OTOGAR', KT.otogar[0], KT.otogar[1] - 22, '#ffd24a'); }
