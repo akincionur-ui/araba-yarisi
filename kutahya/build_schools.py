@@ -43,5 +43,14 @@ for nm, la, lo, L, Wd, fl in EXTRA:
     d['extraBlds'].append({'n': nm, 'ring': ring, 'floors': fl})
     out = [o for o in out if o['n'] != nm] + [{'n': nm, 'x': round(x, 1), 'z': round(z, 1)}]
 d['schools'] = out
+# public offices: name plates on their OSM buildings
+KURUM = {'984942724': 'Kütahya Belediyesi', '754169585': 'İl Milli Eğitim Müdürlüğü', '1089049530': 'İl Müftülüğü'}
+kur = []
+for e in r.iter('way'):
+    if e.get('id') in KURUM:
+        p = [nodes[n.get('ref')] for n in e.findall('nd') if n.get('ref') in nodes]
+        la = sum(q[0] for q in p) / len(p); lo = sum(q[1] for q in p) / len(p)
+        kur.append({'n': KURUM[e.get('id')], 'x': round((lo - LON0) * KX, 1), 'z': round(-(la - LAT0) * KY, 1)})
+d['kurumlar'] = kur
 json.dump(d, open(sys.argv[2], 'w'), separators=(',', ':'))
 print(len(out), [o['n'] for o in out])

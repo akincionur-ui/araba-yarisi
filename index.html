@@ -2759,6 +2759,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     for (const q of d.mosques || []) if (q.n) KT.names.push({ n: ktNiceName(q.n), x: q.x, z: q.z, y: q.y + Math.max(2.5, Math.min(11, q.r)) * 1.4 + 3, k: 'cami' });
     const add = (n, x, z, h, k) => KT.names.push({ n, x, z, y: ktHeight(x, z) + h, k });
     for (const q of d.schools || []) add(q.n, q.x, q.z, 15, 'okul');
+    for (const q of d.kurumlar || []) add(q.n, q.x, q.z, 20, 'kurum');
     add('Ulu Camii', -495.9, 342.7, 32, 'cami'); add('Kütahya Valiliği', 252.1, 29.0, 22, 'kurum'); add('Saat Kulesi', 417.8, 96.9, 31, 'yer'); add('Kütahya Kalesi', -890.1, 129.5, 16, 'yer');
     const grp = new THREE.Group(); KT.nameG = grp; ktG.add(grp);
     for (const it of KT.names) {
@@ -3681,7 +3682,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     if (KT.otogar) {
       const km = (Math.hypot(S.pos.x - KT.otogar[0], S.pos.z - KT.otogar[1]) / 1000).toFixed(1);
       g.font = 'bold 22px Inter, sans-serif'; g.textAlign = 'left'; g.fillStyle = '#ffd24a'; g.fillText('Otogara ' + km + ' km', 16, 34);
-      g.font = 'bold 15px Inter, sans-serif'; g.fillStyle = '#5fd3a8'; g.fillText('● Cami', 16, 60); g.fillStyle = '#ffa04a'; g.fillText('● Okul', 86, 60); g.fillStyle = '#9fb4ff'; g.fillText('● Tarihi yer', 152, 60);
+      g.font = 'bold 15px Inter, sans-serif'; g.fillStyle = '#5fd3a8'; g.fillText('● Cami', 16, 60); g.fillStyle = '#ffa04a'; g.fillText('● Okul', 86, 60); g.fillStyle = '#9fb4ff'; g.fillText('● Tarihi yer', 152, 60); g.fillStyle = '#ff6b6b'; g.fillText('● Kurum', 262, 60);
     }
     bigRaf = requestAnimationFrame(bigDraw);
   }
