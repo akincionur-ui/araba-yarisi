@@ -2472,6 +2472,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     // height grid (metres, row = z)
     const g = d.grid, bin = atob(g.h), hb = new Int16Array(bin.length / 2);
     for (let i = 0; i < hb.length; i++) hb[i] = (bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8)) << 16 >> 16;
+    ktRoads(d);
     KT.g = g; KT.h = hb; KT.bounds = d.bounds; KT.start = d.start; KT.vase = d.vase;
     // buildings: rings of x,z pairs, hashed by 20 m cells for collision and the minimap
     const C = 20, hash = new Map(), key = (i, j) => i * 100003 + j;
@@ -2624,6 +2625,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
   }
   function ktStep(dt) {
     if (!KT.ready) { S.speed = 0; return; }
+    ktTrafficStep(dt);
     if (KT.clockDraw && ((KT.ct = (KT.ct || 0) + dt) > 5)) { KT.ct = 0; KT.clockDraw(); }
     const r = 1.15; let hit = false;
     for (const n of KT.near(S.pos.x, S.pos.z, 4)) {
@@ -2674,7 +2676,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     cruiseG.visible = m === 'cruise';
     rivalsG.visible = m === 'race';
     if (m !== 'cruise') clearEmergencies();
-    if (m === 'cruise') CARS.forEach((c, i) => { if (TRAFFIC_IDS.includes(c.id)) ensureModel(i).catch(() => {}); });
+    if (m === 'cruise' || m === 'kutahya') CARS.forEach((c, i) => { if (TRAFFIC_IDS.includes(c.id)) ensureModel(i).catch(() => {}); });
     try { localStorage.setItem('pistMode', m); } catch (e) {}
     document.getElementById('times').style.display = m === 'race' ? '' : 'none';
     document.getElementById('cruiseHud').hidden = m !== 'cruise';
@@ -2825,6 +2827,98 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       const pa = hl - Math.abs(along), pl = hw - Math.abs(lat);
       if (pa > 0 && pl > 0) {
         if (Math.abs(S.speed) > 1.5) penalty(15, 'Arabaya çarptın', 'car');
+        if (pa < pl) { S.pos.x += t.dir.x * pa * Math.sign(along || 1); S.pos.z += t.dir.z * pa * Math.sign(along || 1); }
+        else { S.pos.x += t.dir.z * pl * Math.sign(lat || 1); S.pos.z -= t.dir.x * pl * Math.sign(lat || 1); }
+        S.speed *= 0.4;
+      }
+    }
+  }
+
+  // ---------- Kütahya traffic: cars follow the real OSM road network in the right-hand lane, turning at random ----------
+  const ktTraffic = [], ktTrafG = new THREE.Group(); ktG.add(ktTrafG);
+  function ktRoads(d) {
+    KT.edges = (d.roads || []).map(e => {
+      const pts = []; for (let i = 0; i < e.p.length; i += 2) pts.push([e.p[i], e.p[i + 1]]);
+      const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      return { a: e.a, b: e.b, o: e.o, w: e.w, pts, cum, len: cum[cum.length - 1] };
+    });
+    KT.adj = new Map();
+    const add = (n, x) => { if (!KT.adj.has(n)) KT.adj.set(n, []); KT.adj.get(n).push(x); };
+    KT.edges.forEach((e, i) => { add(e.a, { e: i, f: 1 }); if (!e.o) add(e.b, { e: i, f: -1 }); });
+  }
+  function ktPlace(t) {   // position + travel direction from (edge, direction, distance travelled)
+    const e = KT.edges[t.e], u = t.f === 1 ? t.s : e.len - t.s;
+    let k = Math.min(e.pts.length - 2, t.k || 0);
+    while (k > 0 && e.cum[k] > u) k--;
+    while (k < e.pts.length - 2 && e.cum[k + 1] < u) k++;
+    t.k = k;
+    const p0 = e.pts[k], p1 = e.pts[k + 1], sl = (e.cum[k + 1] - e.cum[k]) || 1, q = Math.max(0, Math.min(1, (u - e.cum[k]) / sl));
+    let dx = (p1[0] - p0[0]) / sl * t.f, dz = (p1[1] - p0[1]) / sl * t.f;
+    const off = e.o ? 0 : Math.min(e.w / 4, 2.6);
+    t.pos.set(p0[0] + (p1[0] - p0[0]) * q - dz * off, 0, p0[1] + (p1[1] - p0[1]) * q + dx * off);
+    t.dir.set(dx, 0, dz);
+  }
+  function ktSpawnTraffic(n) {
+    const ok = KT.edges.map((e, i) => i).filter(i => KT.edges[i].len > 25);
+    for (let k = 0; k < n && ok.length; k++) {
+      const nearL = ok.filter(j => { const q = KT.edges[j].pts[0]; return Math.hypot(q[0] - S.pos.x, q[1] - S.pos.z) < 260; });
+      const pool = k % 2 && nearL.length ? nearL : ok;
+      const i = pool[(Math.random() * pool.length) | 0], e = KT.edges[i];
+      const t = { e: i, f: e.o ? 1 : (Math.random() < 0.5 ? 1 : -1), s: Math.random() * e.len * 0.8, k: 0, v: 0, vmax: 8 + Math.random() * 4, stuck: 0,
+        obj: new THREE.Group(), pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1) };
+      if (Math.hypot(e.pts[0][0] - S.pos.x, e.pts[0][1] - S.pos.z) < 30) { k--; ok.splice(ok.indexOf(i), 1); continue; }
+      ktPlace(t); ktTrafG.add(t.obj); ktTraffic.push(t);
+    }
+  }
+  function ktTrafficStep(dt) {
+    if (!KT.edges || !KT.edges.length) return;
+    if (!ktTraffic.length) ktSpawnTraffic(44);
+    for (const t of ktTraffic) {   // models: same lightweight traffic cars as the street-grid city
+      if (t.obj.children.length) continue;
+      const ids = TRAFFIC_IDS.filter(id => carCache[id]); if (!ids.length) break;
+      const m = carCache[ids[(Math.random() * ids.length) | 0]].root.clone(true), pm = paint.clone();
+      pm.color.setHex(PAINTS[(Math.random() * PAINTS.length) | 0].c);
+      m.traverse(o => { if (o.isMesh && o.material === paint) o.material = pm; });
+      t.obj.add(m); t.beam = new THREE.Mesh(beamGeo, beamMat); t.beam.visible = night; t.beam.renderOrder = 3; t.obj.add(t.beam);
+    }
+    for (const t of ktTraffic) {
+      let block = Infinity;
+      const check = (p, isPlayer) => {
+        tmpV.copy(p).sub(t.pos); tmpV.y = 0;
+        const ahead = tmpV.dot(t.dir), lat = Math.abs(tmpV.x * t.dir.z - tmpV.z * t.dir.x);
+        if (ahead > 0.5 && ahead < 16 && lat < (isPlayer ? 3 : 2.2)) block = Math.min(block, ahead);
+      };
+      check(S.pos, true);
+      if (t.stuck < 3) for (const o of ktTraffic) if (o !== t && Math.abs(o.pos.x - t.pos.x) < 18 && Math.abs(o.pos.z - t.pos.z) < 18) check(o.pos, false);
+      const e = KT.edges[t.e], left = e.len - t.s;
+      const want = block < 7 ? 0 : block < 16 ? t.vmax * (block - 7) / 9 : t.vmax;
+      const target = Math.min(want, left < 12 ? 6 : t.vmax);
+      t.v += Math.max(-12 * dt, Math.min(3.5 * dt, target - t.v));
+      t.stuck = t.v < 0.3 ? t.stuck + dt : 0; if (t.stuck > 4.5) t.stuck = 0;
+      t.s += t.v * dt;
+      while (t.s > KT.edges[t.e].len) {
+        const ce = KT.edges[t.e], node = t.f === 1 ? ce.b : ce.a; t.s -= ce.len;
+        const opts = (KT.adj.get(node) || []).filter(x => x.e !== t.e);
+        const nx = opts.length ? opts[(Math.random() * opts.length) | 0] : (ce.o ? null : { e: t.e, f: -t.f });
+        if (!nx) { t.s = 0; break; }   // one-way dead end: wait (rare)
+        t.e = nx.e; t.f = nx.f; t.k = nx.f === 1 ? 0 : KT.edges[nx.e].pts.length - 2;
+      }
+      ktPlace(t);
+      t.pos.y = ktHeight(t.pos.x, t.pos.z);
+      t.obj.position.copy(t.pos);
+      const want2 = Math.atan2(t.dir.x, t.dir.z); let dA = want2 - t.obj.rotation.y; dA = Math.atan2(Math.sin(dA), Math.cos(dA));
+      t.obj.rotation.y += dA * Math.min(1, dt * 8);
+      if (t.beam) t.beam.visible = night;
+    }
+    for (const t of ktTraffic) {   // bumping into traffic: box test like the street-grid city
+      const dx = S.pos.x - t.pos.x, dz = S.pos.z - t.pos.z;
+      if (Math.abs(dx) > 6 || Math.abs(dz) > 6) continue;
+      const along = dx * t.dir.x + dz * t.dir.z, lat = dx * t.dir.z - dz * t.dir.x;
+      const rel = Math.abs(Math.sin(S.heading - Math.atan2(t.dir.x, t.dir.z)));
+      const hl = 2.2 + THREE.MathUtils.lerp(2.2, 0.95, rel), hw = 0.95 + THREE.MathUtils.lerp(0.9, 2.2, rel);
+      const pa = hl - Math.abs(along), pl = hw - Math.abs(lat);
+      if (pa > 0 && pl > 0) {
+        if (Math.abs(S.speed) > 4 && clock - (S.carT || -9) > 0.6) { S.carT = clock; impact(0.6); }
         if (pa < pl) { S.pos.x += t.dir.x * pa * Math.sign(along || 1); S.pos.z += t.dir.z * pa * Math.sign(along || 1); }
         else { S.pos.x += t.dir.z * pl * Math.sign(lat || 1); S.pos.z -= t.dir.x * pl * Math.sign(lat || 1); }
         S.speed *= 0.4;
@@ -3359,6 +3453,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
           g.closePath(); g.fill();
         }
         g.fillStyle = '#3aa0c8'; g.beginPath(); g.arc(X(KT.vase[0]), Z(KT.vase[1]), Math.max(3, KT.vase[2] * k), 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#e8e8e8'; for (const t of ktTraffic) { g.beginPath(); g.arc(X(t.pos.x), Z(t.pos.z), 2.4, 0, Math.PI * 2); g.fill(); }
       }
     } else if (S.mode === 'cruise') {
       g.fillStyle = '#3c434d';
