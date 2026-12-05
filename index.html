@@ -129,6 +129,11 @@
   #over[hidden] { display: none; }
   #over h2 { color: #ff5a4a; }
   .overtext { color: var(--hud-fg); font-size: 15px; line-height: 1.6; margin: 0 0 6px; }
+  #bigmap { position: fixed; inset: 0; z-index: 30; background: rgba(8,11,16,0.92); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  #bigmap[hidden] { display: none; }
+  #bigmapC { max-width: 96vw; max-height: 90vh; }
+  #bigmapHint { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: #c9d1db; font: 13px Inter, sans-serif; }
+  body.kt #minimap { pointer-events: auto; cursor: pointer; }
   #minimap { position: fixed; z-index: 2; pointer-events: none; width: 170px; height: 170px; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(132px + env(safe-area-inset-top, 0px)); }
   @media (pointer: coarse) { #minimap { top: calc(12px + env(safe-area-inset-top, 0px)); width: 120px; height: 120px; } }
   #garage:not([hidden]) ~ #minimap { display: none; }
@@ -212,7 +217,7 @@
   <b>W / ↑</b> gaz · <b>S / ↓</b> fren, geri<br>
   <b>A D / ← →</b> direksiyon · <b>Boşluk</b> el freni<br>
   <b>R</b> yeniden başla · <b>C</b> kamera · <b>B</b> renk<br>
-  <b>Shift</b> nitro · <b>H</b> korna · <b>T</b> radyo · <b>N</b> saat · <b>Y</b> hava · <b>Esc / P</b> duraklat
+  <b>Shift</b> nitro · <b>H</b> korna · <b>T</b> radyo · <b>N</b> saat · <b>Y</b> hava · <b>Esc / P</b> duraklat · <b>Tab</b> harita
 </div>
 
 <div id="speedo" class="hud panel analog">
@@ -302,6 +307,7 @@
   </div>
 </div>
 <canvas id="minimap" width="170" height="170" aria-label="Mini harita"></canvas>
+<div id="bigmap" hidden><canvas id="bigmapC"></canvas><div id="bigmapHint">Kapatmak için haritaya dokun ya da Tab / Esc</div></div>
 <div id="center" class="hud"><div id="count"></div></div>
 <div id="toast"></div>
 
@@ -2670,6 +2676,21 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       if ((zs[i] > z) !== (zs[j] > z) && x < (xs[j] - xs[i]) * (z - zs[i]) / (zs[j] - zs[i]) + xs[i]) c = !c;
     return c;
   }
+  // keep the chase camera out of buildings: walk from the car towards the camera, stop before the first wall
+  function ktCamClamp(cp, dt) {
+    const x0 = S.pos.x, z0 = S.pos.z, dx = cp.x - x0, dz = cp.z - z0, L = Math.hypot(dx, dz);
+    if (L < 0.5) return;
+    const list = [...KT.near((x0 + cp.x) / 2, (z0 + cp.z) / 2, L / 2 + 4)].map(n => KT.blds[n]);
+    let hit = 1;
+    for (let s = 0.8; s <= L + 0.6; s += 0.4) {
+      const f = Math.min(1, s / L), x = x0 + dx * f, z = z0 + dz * f;
+      if (list.some(b => x > b.x0 - 0.6 && x < b.x1 + 0.6 && z > b.z0 - 0.6 && z < b.z1 + 0.6 && ktInside(b, x, z))) { hit = Math.max(0, (s - 1.0) / L); break; }
+    }
+    if (hit < 1) {
+      cp.x = x0 + dx * hit; cp.z = z0 + dz * hit;
+      cp.y = Math.max(cp.y, S.pos.y + 2.2 + (1 - hit) * 2.5);   // rise a little when pulled in, so the car stays in view
+    }
+  }
   function ktStep(dt) {
     if (!KT.ready) { S.speed = 0; return; }
     ktTrafficStep(dt);
@@ -2718,7 +2739,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
   }
   function setMode(m) {
     S.mode = m;
-    ktG.visible = m === 'kutahya'; if (m === 'kutahya') ktLoad();
+    ktG.visible = m === 'kutahya'; if (m === 'kutahya') ktLoad(); document.body.classList.toggle('kt', m === 'kutahya');
     camera.far = m === 'kutahya' ? 1100 : 6000; camera.updateProjectionMatrix();
     for (const o of raceObjs) o.visible = m === 'race';
     cruiseG.visible = m === 'cruise';
@@ -2952,7 +2973,13 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
         t.e = nx.e; t.f = nx.f; t.k = nx.f === 1 ? 0 : KT.edges[nx.e].pts.length - 2;
       }
       ktPlace(t);
-      t.pos.y = ktHeight(t.pos.x, t.pos.z);
+      { // sit on the slope: height under both axles, pitch and roll from the ground
+        const fx = t.dir.x, fz = t.dir.z, yf = ktHeight(t.pos.x + fx * 1.6, t.pos.z + fz * 1.6), yr = ktHeight(t.pos.x - fx * 1.6, t.pos.z - fz * 1.6);
+        const yl = ktHeight(t.pos.x + fz * 0.9, t.pos.z - fx * 0.9), yrt = ktHeight(t.pos.x - fz * 0.9, t.pos.z + fx * 0.9);
+        t.pos.y = Math.min((yf + yr) / 2, ktHeight(t.pos.x, t.pos.z)) - 0.04;
+        t.obj.rotation.order = 'YXZ';
+        t.obj.rotation.x = -Math.atan2(yf - yr, 3.2); t.obj.rotation.z = Math.atan2(yl - yrt, 1.8) * 0.8;
+      }
       t.obj.position.copy(t.pos);
       const want2 = Math.atan2(t.dir.x, t.dir.z); let dA = want2 - t.obj.rotation.y; dA = Math.atan2(Math.sin(dA), Math.cos(dA));
       t.obj.rotation.y += dA * Math.min(1, dt * 8);
@@ -3482,6 +3509,65 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
   const mini = document.getElementById('minimap'), mctx = mini.getContext('2d');
   const MS = mini.width;
   let miniTick = 0;
+  // full-screen map of Kütahya (click the minimap or press Tab)
+  let bigOpen = false, bigBase = null, bigRaf = 0;
+  const bigEl = document.getElementById('bigmap'), bigC = document.getElementById('bigmapC');
+  function bigFrame() {
+    const [bx0, bz0, bx1, bz1] = KT.bounds, W = bx1 - bx0, H = bz1 - bz0;
+    const sc = Math.min(1400 / W, 1400 / H);
+    return { sc, W: Math.round(W * sc), H: Math.round(H * sc), X: x => (x - bx0) * sc, Z: z => (z - bz0) * sc };
+  }
+  function bigBuild() {
+    const f = bigFrame(), c = document.createElement('canvas'); c.width = f.W; c.height = f.H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#1d2a1f'; g.fillRect(0, 0, f.W, f.H);
+    g.strokeStyle = '#6b7480'; g.lineCap = g.lineJoin = 'round';
+    for (const e of KT.edges) {
+      g.lineWidth = Math.max(1.5, e.w * f.sc); g.beginPath();
+      e.pts.forEach((p, i) => i ? g.lineTo(f.X(p[0]), f.Z(p[1])) : g.moveTo(f.X(p[0]), f.Z(p[1]))); g.stroke();
+    }
+    g.fillStyle = '#4a525d';
+    for (const b of KT.blds) { g.beginPath(); b.xs.forEach((x, i) => i ? g.lineTo(f.X(x), f.Z(b.zs[i])) : g.moveTo(f.X(x), f.Z(b.zs[i]))); g.closePath(); g.fill(); }
+    const label = (txt, x, z, col) => {
+      g.font = 'bold 20px Inter, sans-serif'; g.textAlign = 'center';
+      g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.strokeText(txt, f.X(x), f.Z(z)); g.fillStyle = col; g.fillText(txt, f.X(x), f.Z(z));
+    };
+    g.fillStyle = '#3aa0c8'; g.beginPath(); g.arc(f.X(KT.vase[0]), f.Z(KT.vase[1]), 7, 0, Math.PI * 2); g.fill();
+    label('Vazo', KT.vase[0], KT.vase[1] - 14, '#9fdcf2');
+    if (KT.otogar) { g.font = '30px sans-serif'; g.textAlign = 'center'; g.fillText('🚌', f.X(KT.otogar[0]), f.Z(KT.otogar[1]) + 10); label('OTOGAR', KT.otogar[0], KT.otogar[1] - 22, '#ffd24a'); }
+    bigBase = c;
+  }
+  function bigDraw() {
+    if (!bigOpen) return;
+    const f = bigFrame(), g = bigC.getContext('2d');
+    g.drawImage(bigBase, 0, 0);
+    g.fillStyle = '#e8e8e8'; for (const t of ktTraffic) { g.beginPath(); g.arc(f.X(t.pos.x), f.Z(t.pos.z), 2.5, 0, Math.PI * 2); g.fill(); }
+    // player arrow (x = east to the right, z = south downwards, so north is up)
+    const px = f.X(S.pos.x), pz = f.Z(S.pos.z), hx = Math.sin(S.heading), hz = Math.cos(S.heading);
+    g.save(); g.translate(px, pz); g.rotate(Math.atan2(-hx, hz));
+    g.fillStyle = '#ffcc00'; g.strokeStyle = '#000'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, 16); g.lineTo(-10, -10); g.lineTo(0, -4); g.lineTo(10, -10); g.closePath(); g.fill(); g.stroke(); g.restore();
+    g.font = 'bold 18px Inter, sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.8)';
+    g.strokeText('SEN', px, pz - 22); g.fillStyle = '#ffcc00'; g.fillText('SEN', px, pz - 22);
+    if (KT.otogar) {
+      const km = (Math.hypot(S.pos.x - KT.otogar[0], S.pos.z - KT.otogar[1]) / 1000).toFixed(1);
+      g.font = 'bold 22px Inter, sans-serif'; g.textAlign = 'left'; g.fillStyle = '#ffd24a'; g.fillText('Otogara ' + km + ' km', 16, 34);
+    }
+    bigRaf = requestAnimationFrame(bigDraw);
+  }
+  function setBigmap(on) {
+    if (on && !(S.mode === 'kutahya' && KT.ready)) return;
+    bigOpen = on; bigEl.hidden = !on;
+    for (const k in keys) keys[k] = false;
+    cancelAnimationFrame(bigRaf);
+    if (on) {
+      if (!bigBase) bigBuild();
+      const f = bigFrame(); bigC.width = f.W; bigC.height = f.H;
+      bigDraw();
+    }
+  }
+  mini.addEventListener('click', () => setBigmap(true));
+  bigEl.addEventListener('click', () => setBigmap(false));
   function drawMinimap() {
     if (++miniTick % 2) return;
     const g = mctx; g.clearRect(0, 0, MS, MS);
@@ -4202,6 +4288,8 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     if (S.phase === 'replay' && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Escape' || e.code === 'Space')) { endReplay(); e.preventDefault(); return; }
     if (S.phase === 'over' && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'KeyR')) { restartCruise(); e.preventDefault(); return; }
     if (S.phase === 'garage' && (e.code === 'Escape' || e.code === 'KeyP')) return;
+    if (bigOpen && (e.code === 'Escape' || e.code === 'Tab' || e.code === 'KeyP')) { setBigmap(false); e.preventDefault(); return; }
+    if (e.code === 'Tab' && S.mode === 'kutahya' && S.phase !== 'garage') { setBigmap(true); e.preventDefault(); return; }
     if (e.code === 'Escape' || e.code === 'KeyP') { setPaused(!paused); e.preventDefault(); return; }
     if (e.code === 'KeyM') { setMute(!A.muted); refreshMenu(); }
     if (e.code === 'KeyR' && S.phase !== 'garage') { reset(); if (paused) setPaused(false); }
@@ -4673,6 +4761,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       const back = near ? 5.0 + sp * 0.025 : 11 + sp * 0.06;
       const want = S.pos.clone().addScaledVector(dir, -back).setY(S.pos.y + (near ? 1.75 + sp * 0.006 : 4.2 + sp * 0.02));
       camPos.lerp(want, 1 - Math.exp(-dt * 6));
+      if (S.mode === 'kutahya' && KT.ready) ktCamClamp(camPos, dt);
       camera.position.copy(camPos);
       camera.lookAt(S.pos.clone().addScaledVector(dir, near ? 6 : 5).setY(S.pos.y + (near ? 1.1 : 1.4)));
       camera.fov = (near ? 52 : 62) + sp * (near ? 0.14 : 0.18) + S.fovK;
@@ -4686,6 +4775,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       const side = new THREE.Vector3(dir.z, 0, -dir.x);
       const want = S.pos.clone().addScaledVector(dir, -5.2).addScaledVector(side, -3.6).setY(S.pos.y + 2.3);
       camPos.lerp(want, 1 - Math.exp(-dt * 8));
+      if (S.mode === 'kutahya' && KT.ready) ktCamClamp(camPos, dt);
       camera.position.copy(camPos);
       camera.lookAt(S.pos.clone().addScaledVector(dir, 0.6).setY(S.pos.y + 0.95));
       camera.fov = 50;
@@ -4865,7 +4955,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
   let lastT = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-    if (ready && !paused) step(dt);
+    if (ready && !paused && !bigOpen) step(dt);
     if (RD.timer && A.ctx) radioTick();
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
