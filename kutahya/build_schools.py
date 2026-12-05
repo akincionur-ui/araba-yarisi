@@ -43,6 +43,27 @@ for nm, la, lo, L, Wd, fl in EXTRA:
     d['extraBlds'].append({'n': nm, 'ring': ring, 'floors': fl})
     out = [o for o in out if o['n'] != nm] + [{'n': nm, 'x': round(x, 1), 'z': round(z, 1)}]
 d['schools'] = out
+# Kütahya Belediyesi (2018 building) drawn after Onur's photo, over its OSM footprint (way 984942724), entrance + fountains on the plaza side
+from shapely.geometry import Polygon as _Poly
+for w in r.iter('way'):
+    if w.get('id') != '984942724': continue
+    pts = [((nodes[n.get('ref')][1] - LON0) * KX, -(nodes[n.get('ref')][0] - LAT0) * KY) for n in w.findall('nd')][:-1]
+    poly = _Poly(pts).buffer(0.7, join_style=2)
+    ring = [round(v, 2) for q in list(poly.exterior.coords)[:-1] for v in q]
+    # entrance on the edge facing the plaza / Atatürk Bulvarı
+    a_, b_ = pts[15], pts[16]
+    ux, uz = b_[0] - a_[0], b_[1] - a_[1]; L = math.hypot(ux, uz); ux /= L; uz /= L
+    nx, nz = uz, -ux
+    mx, mz = (a_[0] + b_[0]) / 2, (a_[1] + b_[1]) / 2
+    if poly.contains(__import__('shapely').geometry.Point(mx + nx * 3, mz + nz * 3)): nx, nz = -nx, -nz
+    ent = {'mx': round(mx, 2), 'mz': round(mz, 2), 'ux': round(ux, 4), 'uz': round(uz, 4), 'nx': round(nx, 4), 'nz': round(nz, 4)}
+    d['buildings'].append(ring)
+    # colonnade + two fountain pools: collision boxes
+    def box(cu, cn, hw, hd):
+        return [round(v, 2) for (su, sn) in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)) for v in (mx + ux * (cu + su) + nx * (cn + sn), mz + uz * (cu + su) + nz * (cn + sn))]
+    for k in range(6): d['buildings'].append(box(-12.5 + k * 5, 4.5, 0.6, 0.6))
+    for cu in (-11, 11): d['buildings'].append(box(cu, 17, 7, 3))
+    d['extraBlds'].append({'n': 'Kütahya Belediyesi', 'style': 'belediye', 'ring': ring, 'ent': ent})
 # public offices: name plates on their OSM buildings
 KURUM = {'984942724': 'Kütahya Belediyesi', '754169585': 'İl Milli Eğitim Müdürlüğü', '1089049530': 'İl Müftülüğü'}
 kur = []

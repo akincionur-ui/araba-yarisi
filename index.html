@@ -2699,6 +2699,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
   // 4 floors, white walls with ochre-yellow panels framed in orange, white PVC windows, low hip roof with dark eaves
   function ktExtraBlds(d) {
     for (const b of d.extraBlds || []) {
+      if (b.style === 'belediye') { ktBelediye(b); continue; }
       const r = b.ring, FH = 3.4, H = b.floors * FH + 1.0, BAY = 6.0;
       const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
       const fl = b.floors, ph = 512 / (fl + 0.3);   // pixel height of a floor; a plinth band at the bottom
@@ -2747,6 +2748,117 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       const me = new THREE.Mesh(ge, new THREE.MeshStandardMaterial({ color: 0x4a3328, roughness: 0.7, side: THREE.DoubleSide }));
       mw.castShadow = mr.castShadow = true; mw.receiveShadow = true; ktG.add(mw, mr, me);
     }
+  }
+  // Kütahya Belediyesi after Onur's photo: travertine podium (2 floors, tall glass), dark stone upper floors with
+  // white geometric lattice around the windows, wide dark eaves on brackets, a colonnade with the black name band, fountains
+  function ktBelediye(b) {
+    const r = b.ring, n = r.length / 2, e = b.ent;
+    const c0 = ktG.children.length;
+    const P = []; for (let i = 0; i < n; i++) P.push([r[2 * i], r[2 * i + 1]]);
+    let y0 = 1e9; for (const p of P) y0 = Math.min(y0, ktHeight(p[0], p[1])); y0 -= 0.5;
+    const yP = y0 + 9.5, yT = y0 + 25;
+    const mk = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+    // podium bay: 5 m wide, 9.5 m high, travertine pier + tall dark glass
+    const podTex = mk(256, 512, (g, w, h) => {
+      g.fillStyle = '#d8cdb6'; g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 24) { g.fillStyle = 'rgba(120,100,70,0.12)'; g.fillRect(0, y, w, 2); }
+      g.fillStyle = '#3c4650'; g.fillRect(48, 40, 160, 440);
+      g.fillStyle = '#5b6874'; for (let y = 40; y < 480; y += 110) g.fillRect(48, y, 160, 4);
+      g.fillStyle = '#8796a3'; g.fillRect(126, 40, 4, 440);
+    });
+    // upper bay: 5 m wide, 15.5 m (4 floors), dark stone, window framed by white lattice
+    const upTex = mk(256, 512, (g, w, h) => {
+      g.fillStyle = '#3d4045'; g.fillRect(0, 0, w, h);
+      const fh = h / 4;
+      for (let f = 0; f < 4; f++) {
+        const y = f * fh;
+        g.fillStyle = '#e9e7e2'; g.fillRect(44, y + 14, 168, fh - 28);
+        g.strokeStyle = '#7d8186'; g.lineWidth = 2;   // lattice: small diamonds
+        for (let yy = y + 18; yy < y + fh - 18; yy += 12) for (let xx = 48; xx < 204; xx += 12) { g.beginPath(); g.moveTo(xx, yy + 5); g.lineTo(xx + 5, yy); g.lineTo(xx + 10, yy + 5); g.lineTo(xx + 5, yy + 10); g.closePath(); g.stroke(); }
+        g.fillStyle = '#26313c'; g.fillRect(68, y + 26, 120, fh - 52);
+        g.fillStyle = '#b9c0c7'; g.fillRect(126, y + 26, 4, fh - 52); g.fillRect(68, y + fh / 2 - 2, 120, 3);
+      }
+    });
+    const pod = new THREE.MeshStandardMaterial({ map: podTex, roughness: 0.8 }), up = new THREE.MeshStandardMaterial({ map: upTex, roughness: 0.75 });
+    const band = (ya, yb, mat, vrep) => {
+      const pos = [], uv = [];
+      for (let i = 0; i < n; i++) {
+        const [ax, az] = P[i], [bx, bz] = P[(i + 1) % n], L = Math.hypot(bx - ax, bz - az), u = Math.max(1, Math.round(L / 5));
+        pos.push(ax, ya, az, bx, ya, bz, bx, yb, bz, ax, ya, az, bx, yb, bz, ax, yb, az); uv.push(0, 0, u, 0, u, vrep, 0, 0, u, vrep, 0, vrep);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+      mat.side = THREE.DoubleSide; const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; ktG.add(m);
+    };
+    band(y0, yP, pod, 1); band(yP, yT, up, 1);
+    // flat roof cap + wide eave ring (2.6 m) with fascia, slightly sloped like the photo
+    const shape = P.map(p => new THREE.Vector2(p[0], p[1]));
+    const tris = THREE.ShapeUtils.triangulateShape(shape, []);
+    const rp = []; for (const t of tris) for (const k of t) rp.push(P[k][0], yT + 2.2, P[k][1]);
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x4b4e53, roughness: 0.7, side: THREE.DoubleSide });
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.computeVertexNormals(); ktG.add(new THREE.Mesh(rg, roofMat));
+    // eave: per-edge offset (miter) by 2.6 m
+    const area = P.reduce((s2, p, i) => { const q = P[(i + 1) % n]; return s2 + p[0] * q[1] - q[0] * p[1]; }, 0), sg = area > 0 ? -1 : 1;
+    const nrm = i => { const [ax, az] = P[i], [bx, bz] = P[(i + 1) % n], L = Math.hypot(bx - ax, bz - az); return [sg * (bz - az) / L, -sg * (bx - ax) / L]; };
+    const O = P.map((p, i) => { const a1 = nrm((i - 1 + n) % n), a2 = nrm(i); let mx = a1[0] + a2[0], mz = a1[1] + a2[1]; const dt = (mx * a2[0] + mz * a2[1]) || 1; const k = 2.6 / dt; return [p[0] + mx * k, p[1] + mz * k]; });
+    const ep = [], fp = [];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, a = P[i], bq = P[j], oa = O[i], ob = O[j];
+      ep.push(a[0], yT + 2.2, a[1], bq[0], yT + 2.2, bq[1], ob[0], yT + 0.9, ob[1], a[0], yT + 2.2, a[1], ob[0], yT + 0.9, ob[1], oa[0], yT + 0.9, oa[1]);
+      fp.push(oa[0], yT + 0.3, oa[1], ob[0], yT + 0.3, ob[1], ob[0], yT + 0.9, ob[1], oa[0], yT + 0.3, oa[1], ob[0], yT + 0.9, ob[1], oa[0], yT + 0.9, oa[1]);
+      // soffit (under side) from wall to fascia
+      fp.push(a[0], yT, a[1], bq[0], yT, bq[1], ob[0], yT + 0.3, ob[1], a[0], yT, a[1], ob[0], yT + 0.3, ob[1], oa[0], yT + 0.3, oa[1]);
+    }
+    const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3)); eg.computeVertexNormals();
+    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.computeVertexNormals();
+    const eave = new THREE.Mesh(eg, roofMat), fas = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: 0x3a3c40, roughness: 0.6, side: THREE.DoubleSide }));
+    eave.castShadow = true; ktG.add(eave, fas);
+    // brackets under the eave, every 2.5 m
+    const brG = []; const bgeo = new THREE.BoxGeometry(0.35, 1.0, 2.2);
+    for (let i = 0; i < n; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[(i + 1) % n], L = Math.hypot(bx - ax, bz - az), [nx, nz] = nrm(i), ang = Math.atan2(nx, nz);
+      for (let s2 = 1.2; s2 < L - 0.6; s2 += 2.5) { const t = s2 / L; brG.push(bgeo.clone().rotateY(ang).translate(ax + (bx - ax) * t + nx * 1.1, yT - 0.4, az + (bz - az) * t + nz * 1.1)); }
+    }
+    if (brG.length) ktG.add(new THREE.Mesh(mergeGeometries(brG), new THREE.MeshStandardMaterial({ color: 0x55585d, roughness: 0.7 })));
+    // colonnade: 6 tall tapered travertine columns and the black name band on top
+    const at = (cu, cn) => [e.mx + e.ux * cu + e.nx * cn, e.mz + e.uz * cu + e.nz * cn];
+    const yg = ktHeight(e.mx + e.nx * 4, e.mz + e.nz * 4) - 0.2, colH = yP + 3 - yg;
+    const colM = new THREE.MeshStandardMaterial({ color: 0xdcd2bd, roughness: 0.7 }), cg = [];
+    for (let k = 0; k < 6; k++) { const [x, z] = at(-12.5 + k * 5, 4.5); cg.push(new THREE.CylinderGeometry(0.95, 0.45, colH, 4, 1).rotateY(Math.PI / 4 + Math.atan2(e.nx, e.nz)).translate(x, yg + colH / 2, z)); }
+    ktG.add(new THREE.Mesh(mergeGeometries(cg), colM));
+    const signTex = mk(1024, 96, (g, w, h) => {
+      g.fillStyle = '#16181b'; g.fillRect(0, 0, w, h);
+      g.font = 'bold 54px Inter, sans-serif'; g.fillStyle = '#d9b45a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('T.C. KÜTAHYA BELEDİYESİ', w / 2, h / 2 + 3);
+    });
+    const [sx, sz] = at(0, 4.5), bandBox = new THREE.Mesh(new THREE.BoxGeometry(31, 2.6, 2.4),
+      [0, 1, 2, 3, 4, 5].map(i => i === 4 ? new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0x444444, roughness: 0.5 }) : new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.5 })));
+    bandBox.position.set(sx, yg + colH + 1.3, sz); bandBox.rotation.y = Math.atan2(e.nx, e.nz); ktG.add(bandBox);
+    KT.plateMats = KT.plateMats || []; KT.plateMats.push(bandBox.material[4]);
+    // portico floor and steps
+    const [px, pz] = at(0, 3.5); const pf = new THREE.Mesh(new THREE.BoxGeometry(32, 0.5, 8), new THREE.MeshStandardMaterial({ color: 0x8e8c88, roughness: 0.9 }));
+    pf.position.set(px, yg + 0.05, pz); pf.rotation.y = bandBox.rotation.y; ktG.add(pf);
+    // big Turkish flag hanging on the upper facade, left of the entrance
+    const flagTex = mk(256, 384, (g, w, h) => {
+      g.fillStyle = '#e30a17'; g.fillRect(0, 0, w, h);
+      const cx = w * 0.42, cy = h * 0.45, R = w * 0.27;
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#e30a17'; g.beginPath(); g.arc(cx + R * 0.25, cy, R * 0.8, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); const sx2 = cx + R * 0.95, sr = R * 0.33;
+      for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? sr * 0.4 : sr; g.lineTo(sx2 + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+      g.closePath(); g.fill();
+    });
+    const [fx, fz] = at(-22, 0.9), flag = new THREE.Mesh(new THREE.PlaneGeometry(7, 10.5), new THREE.MeshStandardMaterial({ map: flagTex, roughness: 0.9, side: THREE.DoubleSide }));
+    flag.position.set(fx, yP + 1.5, fz); flag.rotation.y = bandBox.rotation.y; ktG.add(flag);
+    // two fountain pools on the plaza
+    for (const cu of [-11, 11]) {
+      const [x, z] = at(cu, 17), yy = ktHeight(x, z);
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(14, 0.6, 6), new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.6 }));
+      rim.position.set(x, yy + 0.1, z); rim.rotation.y = bandBox.rotation.y;
+      const wat = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.1, 5.2), new THREE.MeshStandardMaterial({ color: 0x3f7f9a, roughness: 0.15, metalness: 0.2 }));
+      wat.position.set(x, yy + 0.38, z); wat.rotation.y = bandBox.rotation.y;
+      const jets = []; for (let k = -2; k <= 2; k++) { const [jx, jz] = at(cu + k * 2.4, 17); jets.push(new THREE.ConeGeometry(0.18, 1.6, 6).translate(jx, yy + 1.1, jz)); }
+      ktG.add(rim, wat, new THREE.Mesh(mergeGeometries(jets), new THREE.MeshStandardMaterial({ color: 0xdff2fa, transparent: true, opacity: 0.7, roughness: 0.1 })));
+    }    // less sky reflection, so the dark stone and the red flag keep their colour
+    for (let i = c0; i < ktG.children.length; i++) { const m = ktG.children[i].material; (Array.isArray(m) ? m : [m]).forEach(q => { q.envMapIntensity = 0.3; }); }
   }
   function ktNiceName(n) {
     n = n.replace(/\s*\(\s*/g, ' (').replace(/\s*\)\s*/g, ') ').trim();

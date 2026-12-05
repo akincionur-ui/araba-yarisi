@@ -104,7 +104,7 @@ for w in ways:
     elif hw in ('footway', 'steps', 'path', 'cycleway') or (hw == 'pedestrian'):
         walks.append(LineString(g))
     closed = len(g) >= 4 and g[0] == g[-1]
-    if 'building' in t and closed:
+    if 'building' in t and t.get('building') != 'no' and closed:
         bldgs.append((Polygon(g), t, w['id']))
     elif closed and (t.get('leisure') in ('park', 'garden', 'pitch', 'playground') or
                      t.get('landuse') in ('grass', 'recreation_ground', 'cemetery', 'meadow', 'forest', 'orchard', 'farmland', 'village_green')
@@ -123,7 +123,7 @@ for r in rels:
         lines = [LineString(o) for o in outers if len(o) >= 2]
         polys = list(polygonize(lines)) if lines else []
         for p in polys:
-            if 'building' in t: bldgs.append((p, t, r['id']))
+            if 'building' in t and t.get('building') != 'no': bldgs.append((p, t, r['id']))
             elif t.get('leisure') in ('park', 'garden') or t.get('landuse') in ('grass', 'cemetery', 'forest'): greens.append(p)
             elif t.get('natural') == 'water': waters.append(p)
             elif t.get('amenity') == 'parking' or t.get('place') == 'square': paved.append(p)
@@ -393,6 +393,7 @@ for p, t, oid in bldgs:
         BINFO[(oid, pi)] = (z0, ztop + 0.5)
         if str(oid) == '192214685': continue   # Ulu Camii comes from KT_Simgeler
         if str(oid) == '1512421100': continue  # otogar terminal is built separately
+        if str(oid) == '984942724': continue   # Belediye is drawn in the game from Onur's photo
         ci = rr.randrange(len(WALLC)) if not relig else 5
         kind = rr.choice([0, 0, 1, 2]) if not relig else 2
         wm = WM[(kind, ci)]; smat = SM[rr.randrange(4)]
