@@ -272,10 +272,12 @@ def obox(cx, cy, z0, sx, sy, sz, ang, m, mfront=None, rtop=1.0):
     quad([B[3], B[0], T[0], T[3]], m, u4)
     quad([T[0], T[1], T[2], T[3]], m, u4); quad([B[3], B[2], B[1], B[0]], m, u4)
 ext = np.array(fp.exterior.coords)
-y0 = float(hz(ext[:, 0], ext[:, 1]).min()) - 0.5
+_hh = hz(ext[:, 0], ext[:, 1]); ymin = float(_hh.min()) - 0.5
+y0 = float(_hh.max()) - 0.3          # zemin kat yamacın üst tarafına otursun (gömülmesin)
+print('arazi min/max', float(_hh.min()), float(_hh.max()))
 yP, yT = y0 + 9.5, y0 + 25.0
 rg = list(fp.exterior.coords)
-for (za, zb, m) in ((y0 - 1.0, yP, 'M_BelPodyum'), (yP, yT, 'M_BelUst')):
+for (za, zb, m) in ((ymin - 1.0, yP, 'M_BelPodyum'), (yP, yT, 'M_BelUst')):
     for i in range(len(rg) - 1):
         (x1, y1), (x2, y2) = rg[i], rg[i + 1]; L = math.hypot(x2 - x1, y2 - y1); nb = max(1, round(L / 5.0))
         quad([(x1, y1, za), (x2, y2, za), (x2, y2, zb), (x1, y1, zb)], m, [(0, 0), (nb, 0), (nb, 1), (0, 1)])
