@@ -273,7 +273,7 @@ def obox(cx, cy, z0, sx, sy, sz, ang, m, mfront=None, rtop=1.0):
     quad([T[0], T[1], T[2], T[3]], m, u4); quad([B[3], B[2], B[1], B[0]], m, u4)
 ext = np.array(fp.exterior.coords)
 _hh = hz(ext[:, 0], ext[:, 1]); ymin = float(_hh.min()) - 0.5
-y0 = float(_hh.max()) - 0.3          # zemin kat yamacın üst tarafına otursun (gömülmesin)
+y0 = float(_hh.max()) + 4.7          # Unreal zemininde 5 m yukarıda oturuyor (Onur denedi: Z=500)
 print('arazi min/max', float(_hh.min()), float(_hh.max()))
 yP, yT = y0 + 9.5, y0 + 25.0
 rg = list(fp.exterior.coords)
