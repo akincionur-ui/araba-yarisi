@@ -46,6 +46,7 @@
   #title .logo { position: relative; font-family: "Racing Sans One", "Chakra Petch", sans-serif; line-height: 0.95; font-size: clamp(52px, 12.5vw, 150px); letter-spacing: 0.02em; transform: skewX(-10deg); animation: logoIn 0.9s cubic-bezier(.2,.9,.25,1.15) both; }
   #title .logo b { display: inline-block; font-weight: 400; background: linear-gradient(180deg, #ffffff 0%, #e4e8ee 42%, #8b95a3 52%, #f2f4f7 70%, #b9c1cc 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 0 #1a1d22) drop-shadow(0 10px 24px rgba(0,0,0,0.7)); }
   #title .logo b + b { margin-left: 0.18em; background: linear-gradient(180deg, #fff3b0 0%, #ffcc33 35%, #ff7a1a 58%, #e2341d 80%, #ffb15c 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 4px 0 #4a1408) drop-shadow(0 0 26px rgba(255,120,30,0.55)); animation: glow 2.4s ease-in-out 1s infinite; }
+  #title .logo .ver { position: absolute; left: 100%; bottom: 0.55em; margin-left: 10px; font: 600 13px "Orbitron", Inter, sans-serif; letter-spacing: 0.12em; color: #9aa4b2; white-space: nowrap; transform: skewX(10deg); }
   #title .logo::after { content: ""; position: absolute; inset: -10% -5%; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.55) 50%, transparent 60%); mix-blend-mode: overlay; background-size: 250% 100%; animation: shine 3.2s ease-in-out 1s infinite; pointer-events: none; }
   #title .streaks { position: absolute; left: 50%; top: 50%; width: 140%; height: 120%; transform: translate(-50%, -50%); pointer-events: none; z-index: -1; background:
       linear-gradient(90deg, transparent, rgba(255,204,51,0.65), transparent) 0 22% / 60% 3px no-repeat,
@@ -243,7 +244,7 @@
 <div id="title">
   <div class="flare"></div>
   <div class="main">
-    <div class="logo"><div class="streaks"></div><b>SON</b><b>DÜZLÜK</b></div>
+    <div class="logo"><div class="streaks"></div><b>SON</b><b>DÜZLÜK</b><span class="ver" id="verTag">v51</span></div>
     <div class="stripe"></div>
     <div class="tag">Kütahya · 3D yarış ve şehir gezintisi</div>
     <div class="bottom">
@@ -2460,7 +2461,8 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 
   // ---------- Kütahya mode: the real city centre (OpenStreetMap buildings + SRTM terrain), loaded on demand ----------
   const ktG = new THREE.Group(); ktG.visible = false; scene.add(ktG);
-  const KT_VER = '51';   // bump when the Kütahya data files change, so browsers do not keep an old copy
+  const KT_VER = '52';   // bump when the Kütahya data files change, so browsers do not keep an old copy
+  { const vt = document.getElementById('verTag'); if (vt) vt.textContent = 'v' + KT_VER; }   // the small version label next to the logo
   const KT = { ready: false, loading: null };
   function ktLoad() {
     if (KT.loading) return KT.loading;
