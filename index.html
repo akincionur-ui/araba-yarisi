@@ -2453,7 +2453,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 
   // ---------- Kütahya mode: the real city centre (OpenStreetMap buildings + SRTM terrain), loaded on demand ----------
   const ktG = new THREE.Group(); ktG.visible = false; scene.add(ktG);
-  const KT_VER = '49';   // bump when the Kütahya data files change, so browsers do not keep an old copy
+  const KT_VER = '50';   // bump when the Kütahya data files change, so browsers do not keep an old copy
   const KT = { ready: false, loading: null };
   function ktLoad() {
     if (KT.loading) return KT.loading;
@@ -2930,29 +2930,78 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
   }
   // Onur Tekel: Onur's own shop photo on the ground floor of a cream 4-floor apartment (unlit, so the photo keeps its colours)
   function ktTekel(b) {
+    // a 4-storey Kütahya apartment flush with the sidewalk: Onur's shop photo set into the ground floor,
+    // a blue awning and lit sign box, balconies with railings on the upper floors and a tiled hip roof
     const r = b.ring, e = b.ent, P = [0, 1, 2, 3].map(i => [r[2 * i], r[2 * i + 1]]);
     let y0 = 1e9; for (const p of P) y0 = Math.min(y0, ktHeight(p[0], p[1])); y0 -= 0.4;
-    const FH = 3.0, shopH = 12 * 900 / 1600, yT = y0 + shopH + 3 * FH;
+    const yS = ktHeight(e.mx, e.mz), FH = 3.0, shopH = 4.2, yF = yS + shopH, yT = yF + 3 * FH;
     const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
-    g.fillStyle = '#e6dcc4'; g.fillRect(0, 0, 256, 256);
-    g.fillStyle = '#ffffff'; g.fillRect(60, 50, 136, 150); g.fillStyle = '#3a4c5c'; g.fillRect(68, 58, 120, 134); g.fillStyle = '#ffffff'; g.fillRect(126, 58, 5, 134);
-    g.fillStyle = '#b07a5a'; g.fillRect(56, 200, 144, 18);   // flower boxes like the photo
-    const wt = new THREE.CanvasTexture(c); wt.colorSpace = THREE.SRGBColorSpace; wt.wrapS = wt.wrapT = THREE.RepeatWrapping;
-    const wall = new THREE.MeshStandardMaterial({ map: wt, roughness: 0.85, side: THREE.DoubleSide });
+    g.fillStyle = '#e8dfca'; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = 'rgba(0,0,0,0.05)'; for (let k = 0; k < 400; k++) g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    g.fillStyle = '#f7f4ec'; g.fillRect(58, 46, 140, 156);
+    g.fillStyle = '#2e3d4b'; g.fillRect(66, 54, 124, 140);
+    g.fillStyle = 'rgba(160,190,215,0.35)'; g.fillRect(70, 58, 54, 60); g.fillRect(132, 58, 54, 60);
+    g.fillStyle = '#f7f4ec'; g.fillRect(125, 54, 6, 140); g.fillRect(66, 120, 124, 5);
+    g.fillStyle = '#d9cfb8'; g.fillRect(52, 202, 152, 12);
+    const wt = new THREE.CanvasTexture(c); wt.colorSpace = THREE.SRGBColorSpace; wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.anisotropy = 4;
+    const wall = new THREE.MeshStandardMaterial({ map: wt, roughness: 0.9 });
+    const plain = new THREE.MeshStandardMaterial({ color: 0xd9cfb8, roughness: 0.9 });
     const pos = [], uv = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 4; i++) {   // upper floors
       const [ax, az] = P[i], [bx, bz] = P[(i + 1) % 4], L = Math.hypot(bx - ax, bz - az), u = Math.max(1, Math.round(L / 3));
-      pos.push(ax, y0, az, bx, y0, bz, bx, yT, bz, ax, y0, az, bx, yT, bz, ax, yT, az);
-      const v0 = -shopH / FH, v1 = 3; uv.push(0, v0, u, v0, u, v1, 0, v0, u, v1, 0, v1);
+      pos.push(ax, yF, az, bx, yF, bz, bx, yT, bz, ax, yF, az, bx, yT, bz, ax, yT, az);
+      uv.push(0, 0, u, 0, u, 3, 0, 0, u, 3, 0, 3);
     }
     const gw = new THREE.BufferGeometry(); gw.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gw.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); gw.computeVertexNormals();
-    const mw = new THREE.Mesh(gw, wall); mw.castShadow = mw.receiveShadow = true; ktG.add(mw);
-    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute([P[0][0], yT, P[0][1], P[1][0], yT, P[1][1], P[2][0], yT, P[2][1], P[0][0], yT, P[0][1], P[2][0], yT, P[2][1], P[3][0], yT, P[3][1]], 3)); rg.computeVertexNormals();
-    ktG.add(new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ color: 0x8c3a26, roughness: 0.9, side: THREE.DoubleSide })));
-    // the photo, 12 m wide, on the street wall's ground floor
-    const tex = new THREE.TextureLoader().load('assets/onur_tekel.jpg'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const ph = new THREE.Mesh(new THREE.PlaneGeometry(12, shopH), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
-    ph.position.set(e.mx + e.nx * 0.06, y0 + shopH / 2 + 0.3, e.mz + e.nz * 0.06); ph.rotation.y = Math.atan2(e.nx, e.nz); ktG.add(ph);
+    const mw = new THREE.Mesh(gw, wall); mw.material.side = THREE.DoubleSide; mw.castShadow = mw.receiveShadow = true; ktG.add(mw);
+    // local frame: u along the street, n out of the shop towards the road
+    const ux = e.ux, uz = e.uz, nx = e.nx, nz = e.nz, ang = Math.atan2(nx, nz);
+    const box = (w, h, dpt, along, out, y, m) => { const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, dpt), m); me.position.set(e.mx + ux * along + nx * out, y, e.mz + uz * along + nz * out); me.rotation.y = ang; me.castShadow = me.receiveShadow = true; ktG.add(me); return me; };
+    // ground floor block (back and sides) behind the shopfront
+    const depth = 10;
+    box(12, shopH - y0 + yS, depth - 0.35, 0, -(depth / 2) - 0.35 / 2, (y0 + yF) / 2, plain);
+    // shopfront: photo inset 0.35 m between two plaster piers
+    const tex = new THREE.TextureLoader().load('assets/onur_tekel.jpg'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const photoW = 11.2, photoH = photoW * 900 / 1600;
+    const pm = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.7 });
+    KT.tekelMat = pm;
+    const ph = new THREE.Mesh(new THREE.PlaneGeometry(photoW, Math.min(photoH, shopH - 0.15)), pm);
+    // crop the photo so its lower part (doorway, fridges) fills the ground floor
+    const vis = Math.min(1, (shopH - 0.15) / photoH); tex.repeat.set(1, vis); tex.offset.set(0, 0);
+    ph.position.set(e.mx - nx * 0.35, yS + (shopH - 0.15) / 2, e.mz - nz * 0.35); ph.rotation.y = ang; ktG.add(ph);
+    box(0.4, shopH, 0.5, -5.8, -0.2, yS + shopH / 2, plain); box(0.4, shopH, 0.5, 5.8, -0.2, yS + shopH / 2, plain);
+    box(12.2, 0.45, 0.6, 0, -0.1, yF + 0.05, plain);   // cornice over the shop
+    // awning: blue, sloping out 1.6 m over the sidewalk
+    const aw = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 1.8), new THREE.MeshStandardMaterial({ color: 0x2f7fd0, roughness: 0.6, side: THREE.DoubleSide }));
+    aw.position.set(e.mx + nx * 0.8, yS + shopH - 1.25, e.mz + nz * 0.8); aw.rotation.order = 'YXZ'; aw.rotation.y = ang; aw.rotation.x = -Math.PI / 2 + 0.5; aw.castShadow = true; ktG.add(aw);
+    // sign box with the name above the awning
+    const sc = document.createElement('canvas'); sc.width = 1024; sc.height = 128; const sg = sc.getContext('2d');
+    sg.fillStyle = '#1f5fb8'; sg.fillRect(0, 0, 1024, 128); sg.fillStyle = '#fff'; sg.font = 'bold 84px Inter, sans-serif'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillText('ONUR TEKEL', 512, 68);
+    const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace; st.anisotropy = 4;
+    const sm = new THREE.MeshStandardMaterial({ map: st, emissiveMap: st, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.5 });
+    const sign = box(7.5, 0.95, 0.25, 0, 0.15, yS + shopH - 0.55, [plain, plain, plain, plain, sm, plain]);
+    // balconies: slab + railing on floors 1-3
+    const rail = new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.5, metalness: 0.5 });
+    for (let f = 0; f < 3; f++) {
+      const yb = yF + f * FH + 0.05;
+      box(5, 0.16, 1.2, -2.6, 0.6, yb, plain);
+      box(5, 0.05, 0.05, -2.6, 1.17, yb + 1.0, rail);
+      for (let k = 0; k <= 10; k++) box(0.04, 1.0, 0.04, -5.1 + k * 0.5, 1.17, yb + 0.5, rail);
+    }
+    // tiled hip roof
+    const rc = [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2], ov = 0.5, Q = P.map(p => [p[0] + (p[0] - rc[0]) * ov / 6, p[1] + (p[1] - rc[1]) * ov / 6]);
+    const R1 = [rc[0] - ux * 2.5, rc[1] - uz * 2.5], R2 = [rc[0] + ux * 2.5, rc[1] + uz * 2.5], yR = yT + 2.6, rp = [];
+    const tri = (a, ya, b2, yb, c2, yc) => rp.push(a[0], ya, a[1], b2[0], yb, b2[1], c2[0], yc, c2[1]);
+    // order Q along u: find the corners nearest R1 / R2
+    const near = (R) => Q.map((q, i) => [Math.hypot(q[0] - R[0], q[1] - R[1]), i]).sort((a, b) => a[0] - b[0]).slice(0, 2).map(x => x[1]);
+    const n1 = near(R1), n2 = near(R2);
+    tri(Q[n1[0]], yT, Q[n1[1]], yT, R1, yR); tri(Q[n2[0]], yT, Q[n2[1]], yT, R2, yR);
+    for (const [a, b2] of [[n1[0], n2[0]], [n1[0], n2[1]], [n1[1], n2[0]], [n1[1], n2[1]]]) {
+      if (Math.hypot(Q[a][0] - Q[b2][0], Q[a][1] - Q[b2][1]) > 13) continue;   // only the long sides
+      tri(Q[a], yT, Q[b2], yT, R2, yR); tri(Q[a], yT, R2, yR, R1, yR);
+    }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.computeVertexNormals();
+    const roof = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ color: 0xa4482c, roughness: 0.85, side: THREE.DoubleSide })); roof.castShadow = true; ktG.add(roof);
   }
   function ktNiceName(n) {
     n = n.replace(/\s*\(\s*/g, ' (').replace(/\s*\)\s*/g, ') ').trim();

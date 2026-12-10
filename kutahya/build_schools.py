@@ -87,7 +87,12 @@ for e in d['roads']:
 qx, qz, vx, vz, rw = best; L = math.hypot(vx, vz); ux, uz = vx / L, vz / L
 nx, nz = -uz, ux   # pick the side of the road the pin is on (or the left side when it sits on the centre line)
 if (x - qx) * nx + (z - qz) * nz < 0: nx, nz = -nx, -nz
-fx, fz = qx + nx * (rw / 2 + 4.0), qz + nz * (rw / 2 + 4.0)   # front wall line: half road + 4 m sidewalk
+fx, fz = qx + nx * (rw / 2 + 2.6), qz + nz * (rw / 2 + 2.6)   # front wall line: half road + 2.6 m sidewalk
+# nothing between the shop and the road: drop trees in front of it
+def _infront(tx, tz):
+    a_ = (tx - qx) * ux + (tz - qz) * uz; b_ = (tx - qx) * nx + (tz - qz) * nz
+    return abs(a_) < 11 and -rw / 2 - 3 < b_ < rw / 2 + 13
+d['trees'] = [t for t in d['trees'] if not _infront(t[0], t[1])]
 cx, cz = fx + nx * 5.0, fz + nz * 5.0                        # 12 m wide, 10 m deep
 ring = [round(v, 2) for (a_, b_) in ((-6, -5), (6, -5), (6, 5), (-6, 5)) for v in (cx + ux * a_ + nx * b_, cz + uz * a_ + nz * b_)]
 d['buildings'].append(ring)
