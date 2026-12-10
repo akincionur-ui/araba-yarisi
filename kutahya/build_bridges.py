@@ -60,7 +60,8 @@ for tl, tw in tun:
         # cut the ground way from s-14 to s+14 (deck over the tunnel mouth)
         pts = [nodes[i] for i in w['ids']]
         cum = [0]; [cum.append(cum[-1] + math.dist(pts[k], pts[k + 1])) for k in range(len(pts) - 1)]
-        a, b = max(0, s - 14), min(cum[-1], s + 14)
+        hw = tw['w'] / 2 + 10.0   # span the open cut and its banks
+        a, b = max(0, s - hw), min(cum[-1], s + hw)
         seg = [gl.interpolate(a).coords[0]] + [p for p, c in zip(pts, cum) if a < c < b] + [gl.interpolate(b).coords[0]]
         chains.append((('PTS', seg, w['ids'], a, b), w['w']))
 H = 6.2      # clearance under the deck
@@ -87,6 +88,13 @@ def follow(start, prev, length):
             f = left / L; out.append(tuple(np.add(nodes[cur], np.subtract(nodes[best], nodes[cur]) * f))); break
         out.append(nodes[best]); left -= L; pv, cur = cur, best
     return out
+import base64
+_d = json.load(open(sys.argv[2])); _g = _d['grid']
+_h = np.frombuffer(base64.b64decode(_g['h']), dtype='<i2').reshape(_g['nz'], _g['nx']) / 100.0
+def gh(x, z):
+    fx = min(max((x - _g['x0']) / _g['step'], 0), _g['nx'] - 1.001); fz = min(max((z - _g['z0']) / _g['step'], 0), _g['nz'] - 1.001)
+    i, j = int(fx), int(fz); u, v = fx - i, fz - j
+    return (_h[j, i] * (1 - u) + _h[j, i + 1] * u) * (1 - v) + (_h[j + 1, i] * (1 - u) + _h[j + 1, i + 1] * u) * v
 decks = []
 for item, wd in chains:
     if isinstance(item, tuple) and item[0] == 'PTS':
@@ -94,9 +102,7 @@ for item, wd in chains:
         pre = follow(wids[0], wids[1], 0) if False else None
         # approaches: continue along the same way beyond the cut, then onwards
         gl = LineString([nodes[i] for i in wids]); L = gl.length
-        before = [gl.interpolate(max(0, a - d)).coords[0] for d in np.arange(RAMP, 0, -5.0)]
-        after = [gl.interpolate(min(L, b + d)).coords[0] for d in np.arange(5.0, RAMP + 0.1, 5.0)]
-        pts = before + core + after; flat0, flat1 = len(before), len(before) + len(core) - 1
+        pts = core; flat0, flat1 = 0, len(core) - 1   # flat street deck over the cut, at street level (heights from the grid below)
     else:
         ids = item
         cl = line(ids)
@@ -121,7 +127,10 @@ for item, wd in chains:
         elif s > s1: o = H * (sB - s) / max(1, sB - s1)
         else: o = H
         off.append(round(max(0.0, o), 2))
-    decks.append({'w': round(wd, 1), 'p': [round(v, 2) for q in P for v in q], 'o': off, 'f': [round(s0, 1), round(s1, 1)]})
+    if isinstance(item, tuple) and item[0] == 'PTS':
+        # deck stays at the street level of its two ends; offset = that line minus the (carved) ground under it
+        ya, yb = gh(*P[0]), gh(*P[-1]); off = [round(max(0.0, ya + (yb - ya) * (c / max(cum[-1], 1)) - gh(*q)), 2) for q, c in zip(P, cum)]
+    decks.append({'s': 1 if isinstance(item, tuple) and item[0] == 'PTS' else 0, 'w': round(wd, 1), 'p': [round(v, 2) for q in P for v in q], 'o': off, 'f': [round(s0, 1), round(s1, 1)]})
 d = json.load(open(sys.argv[2])); d['decks'] = decks
 json.dump(d, open(sys.argv[2], 'w'), separators=(',', ':'))
 print('decks', len(decks), 'chains', len(chains), [round(x['f'][1] - x['f'][0]) for x in decks])

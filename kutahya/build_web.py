@@ -38,6 +38,11 @@ H = map_coordinates(raw, [rows, cols], order=3, mode='nearest')
 H = gaussian_filter(H, sigma=3.0)  # 15 m smoothing, removes SRTM stair noise
 BASE = float(H.min()) - 1.0
 H = H - BASE
+# underpasses: open cuts along OSM tunnel roads (trench.py)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import trench
+CUTS = trench.carve(H, xs, ys, OSM, LAT0, LON0, KX, KY)
+print('WEB cuts', len(CUTS))
 def hz(x, y):
     """bilinear height at local metres (arrays ok)"""
     sc_ = np.ndim(x) == 0
@@ -786,7 +791,7 @@ for g in greens:
             trees.append([round(p_.x, 2), round(-p_.y, 2), round(float(hz(p_.x, p_.y)), 2), round(rr2.uniform(1.8, 3.0), 2), rr2.randint(0, 1)])
 # start: on the road west of the vase, facing it
 sp = shapely.ops.nearest_points(road_poly, Point(313.56, -117.95))[0]
-data = {'grid': {'x0': float(xs3[0]), 'z0': float(-ys3[-1]), 'step': STEP3, 'nx': int(len(xs3)), 'nz': int(len(ys3)),
+data = {'cuts': CUTS, 'grid': {'x0': float(xs3[0]), 'z0': float(-ys3[-1]), 'step': STEP3, 'nx': int(len(xs3)), 'nz': int(len(ys3)),
                  'h': base64.b64encode(hcm[::-1].tobytes()).decode()},
         'bounds': [float(XMIN), float(-YMAX), float(XMAX), float(-YMIN)],
         'start': [round(sp.x, 2), round(-sp.y, 2), round(float(hz(sp.x, sp.y)) + 0.12, 2)],

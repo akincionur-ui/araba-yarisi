@@ -131,6 +131,13 @@
   .overtext { color: var(--hud-fg); font-size: 15px; line-height: 1.6; margin: 0 0 6px; }
   #bigmap { position: fixed; inset: 0; z-index: 30; background: rgba(8,11,16,0.92); display: flex; align-items: center; justify-content: center; cursor: pointer; }
   #bigmap[hidden] { display: none; }
+  #bigmapC { cursor: crosshair; }
+  #navPanel { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; align-items: center; font: 14px Inter, sans-serif; }
+  #navPanel select, #navPanel button { font: 600 14px Inter, sans-serif; padding: 8px 10px; border-radius: 10px; border: 1px solid #3a4452; background: #1b232e; color: #e8edf3; cursor: pointer; }
+  #navPanel button.on { background: #2c7be5; border-color: #2c7be5; }
+  #navHud { position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); top: calc(14px + env(safe-area-inset-top, 0px)); background: rgba(20,60,130,0.88); color: #fff; font: 600 15px Inter, sans-serif; padding: 8px 14px; border-radius: 12px; display: flex; gap: 10px; align-items: center; pointer-events: none; }
+  #navHud[hidden] { display: none; }
+  #navArrow { display: inline-block; font-size: 20px; line-height: 1; }
   #bigmapC { max-width: 96vw; max-height: 90vh; }
   #bigmapHint { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: #c9d1db; font: 13px Inter, sans-serif; }
   body.kt #minimap { pointer-events: auto; cursor: pointer; }
@@ -307,7 +314,7 @@
   </div>
 </div>
 <canvas id="minimap" width="170" height="170" aria-label="Mini harita"></canvas>
-<div id="bigmap" hidden><canvas id="bigmapC"></canvas><div id="bigmapHint">Kapatmak için haritaya dokun ya da Tab / Esc</div></div>
+<div id="bigmap" hidden><canvas id="bigmapC"></canvas><div id="navPanel"><select id="navSel" aria-label="Gidilecek yer"><option value="">📍 Nereye gitmek istiyorsun?</option></select><button id="navClear" hidden>Rotayı kaldır</button><button id="bigClose">✕ Kapat</button></div><div id="bigmapHint">Gitmek istediğin yere ya da bir isme dokun, yol tarifi çıksın · Kapatmak: ✕, Tab ya da Esc</div></div><div id="navHud" hidden><span id="navArrow">⬆</span><span id="navTxt"></span></div>
 <div id="center" class="hud"><div id="count"></div></div>
 <div id="toast"></div>
 
@@ -2453,7 +2460,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 
   // ---------- Kütahya mode: the real city centre (OpenStreetMap buildings + SRTM terrain), loaded on demand ----------
   const ktG = new THREE.Group(); ktG.visible = false; scene.add(ktG);
-  const KT_VER = '50';   // bump when the Kütahya data files change, so browsers do not keep an old copy
+  const KT_VER = '51';   // bump when the Kütahya data files change, so browsers do not keep an old copy
   const KT = { ready: false, loading: null };
   function ktLoad() {
     if (KT.loading) return KT.loading;
@@ -2700,6 +2707,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
   // buildings that OSM does not have (Fuat Paşa Ortaokulu, drawn after Onur's photo):
   // 4 floors, white walls with ochre-yellow panels framed in orange, white PVC windows, low hip roof with dark eaves
   function ktExtraBlds(d) {
+    KT.extra = d.extraBlds || [];
     for (const b of d.extraBlds || []) {
       if (b.style === 'belediye') { ktBelediye(b); continue; }
       if (b.style === 'avm') { ktAvm(b); continue; }
@@ -3080,7 +3088,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
         const x0 = Math.min(pts[i][0], pts[i + 1][0]) - q.w, x1 = Math.max(pts[i][0], pts[i + 1][0]) + q.w, z0 = Math.min(pts[i][1], pts[i + 1][1]) - q.w, z1 = Math.max(pts[i][1], pts[i + 1][1]) + q.w;
         for (let a = Math.floor(x0 / C); a <= Math.floor(x1 / C); a++) for (let b = Math.floor(z0 / C); b <= Math.floor(z1 / C); b++) { const k = key(a, b); if (!hash.has(k)) hash.set(k, []); hash.get(k).push([di, i]); }
       }
-      return { pts, ys, o: q.o, w: q.w };
+      return { pts, ys, o: q.o, w: q.w, s: q.s };
     });
     KT.deckAtRaw = (x, z) => {
       const l = hash.get(key(Math.floor(x / C), Math.floor(z / C))); if (!l) return [];
@@ -3117,7 +3125,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       }
       let last = -99;
       for (let i = 0; i < n; i++) {
-        if (D.o[i] < 3.5 || i - last < 4) continue;
+        if (D.s || D.o[i] < 3.5 || i - last < 4) continue;
         last = i; const g0 = ktHeight(D.pts[i][0], D.pts[i][1]) - 0.5, h = D.ys[i] - 1.2 - g0;
         if (h < 1) continue;
         pil.push(new THREE.BoxGeometry(1.4, h, 1.4).translate(D.pts[i][0], g0 + h / 2, D.pts[i][1])); addPil(D.pts[i][0], D.pts[i][1]);
@@ -3135,6 +3143,35 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       dash.push(ax + nx, y0, az + nz, ax - nx, y0, az - nz, ex - nx, y1, ez - nz, ax + nx, y0, az + nz, ex - nx, y1, ez - nz, ex + nx, y1, ez + nz);
     }
     if (dash.length) mk(dash, new THREE.MeshStandardMaterial({ color: 0xf2f2ea, roughness: 0.8 }));
+    // underpass cuts: concrete retaining walls on both sides with a railing on top
+    const wp = [], rp = [], cp = [];
+    const CP = (d.cuts || []).map(c => { const P = []; for (let i = 0; i < c.p.length; i += 2) P.push([c.p[i], c.p[i + 1]]); return P; });
+    const segD = (x, z, P) => { let m = 1e9; for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1, t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2)); m = Math.min(m, Math.hypot(x - ax - vx * t, z - az - vz * t)); } return m; };
+    const inOther = (x, z, ci) => (d.cuts || []).some((c, k) => k !== ci && segD(x, z, CP[k]) < c.w / 2 + 6);
+    for (const [ci, c] of (d.cuts || []).entries()) {
+      const P = []; for (let i = 0; i < c.p.length; i += 2) P.push([c.p[i], c.p[i + 1]]);
+      const R = []; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 4)); for (let k = 0; k < n; k++) R.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+      R.push(P[P.length - 1]);
+      const off = c.w / 2 + 1.5;
+      for (const sd of [1, -1]) {
+        let prev = null;
+        for (let i = 0; i < R.length; i++) {
+          const a = R[Math.max(0, i - 1)], b = R[Math.min(R.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l * sd, nz = (b[0] - a[0]) / l * sd;
+          const x = R[i][0] + nx * off, z = R[i][1] + nz * off, top = ktHeight(R[i][0] + nx * (off + 9.5), R[i][1] + nz * (off + 9.5)) + 0.1, bot = ktHeight(R[i][0], R[i][1]) - 0.4;
+          const cur = top - bot > 0.6 && !inOther(x, z, ci) && !inOther(R[i][0] + nx * (off + 8), R[i][1] + nz * (off + 8), ci) ? [x, z, top, bot, R[i][0] + nx * (off + 8), R[i][1] + nz * (off + 8)] : null;
+          if (cur && prev) {
+            wp.push(prev[0], prev[3], prev[1], cur[0], cur[3], cur[1], cur[0], cur[2], cur[1], prev[0], prev[3], prev[1], cur[0], cur[2], cur[1], prev[0], prev[2], prev[1]);
+            rp.push(prev[0], prev[2] + 0.95, prev[1], cur[0], cur[2] + 0.95, cur[1], cur[0], cur[2] + 1.05, cur[1], prev[0], prev[2] + 0.95, prev[1], cur[0], cur[2] + 1.05, cur[1], prev[0], prev[2] + 1.05, prev[1]);
+            rp.push(prev[0], prev[2], prev[1], cur[0], cur[2], cur[1], cur[0], cur[2] + 0.12, cur[1], prev[0], prev[2], prev[1], cur[0], cur[2] + 0.12, cur[1], prev[0], prev[2] + 0.12, prev[1]);
+            cp.push(prev[0], prev[2], prev[1], cur[0], cur[2], cur[1], cur[4], cur[2], cur[5], prev[0], prev[2], prev[1], cur[4], cur[2], cur[5], prev[4], prev[2], prev[5]);   // pavement cap over the carved bank
+          }
+          prev = cur;
+        }
+      }
+    }
+    if (wp.length) mk(wp, new THREE.MeshStandardMaterial({ color: 0xa9a59c, roughness: 0.9 }));
+    if (rp.length) mk(rp, new THREE.MeshStandardMaterial({ color: 0x4a4f56, roughness: 0.5, metalness: 0.4 }));
+    if (cp.length) mk(cp, new THREE.MeshStandardMaterial({ color: 0xbdb8ae, roughness: 0.95 }));
   }
   // deck height for a car driving along (fx, fz): only decks running the same way (so cars under a bridge stay on the ground)
   function ktDeckY(x, z, fx, fz) {
@@ -3154,6 +3191,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     ktNamesStep();
     if (!KT.ready) { S.speed = 0; return; }
     ktTrafficStep(dt);
+    navStep(dt);
     if (KT.clockDraw && ((KT.ct = (KT.ct || 0) + dt) > 5)) { KT.ct = 0; KT.clockDraw(); }
     const r = 1.15; let hit = false;
     for (const n of KT.near(S.pos.x, S.pos.z, 4)) {
@@ -3217,6 +3255,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
   function setMode(m) {
     S.mode = m;
     ktG.visible = m === 'kutahya'; if (m === 'kutahya') ktLoad(); document.body.classList.toggle('kt', m === 'kutahya');
+    if (m !== 'kutahya') try { if (NAV.dest) navSet(null); } catch (e) {}
     camera.far = m === 'kutahya' ? 1100 : 6000; camera.updateProjectionMatrix();
     for (const o of raceObjs) o.visible = m === 'race';
     cruiseG.visible = m === 'cruise';
@@ -3391,6 +3430,8 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     KT.adj = new Map();
     const add = (n, x) => { if (!KT.adj.has(n)) KT.adj.set(n, []); KT.adj.get(n).push(x); };
     KT.edges.forEach((e, i) => { add(e.a, { e: i, f: 1 }); if (!e.o) add(e.b, { e: i, f: -1 }); });
+    KT.adjAll = new Map(); const add2 = (n, x) => { if (!KT.adjAll.has(n)) KT.adjAll.set(n, []); KT.adjAll.get(n).push(x); };
+    KT.edges.forEach((e, i) => { add2(e.a, { e: i, f: 1 }); add2(e.b, { e: i, f: -1 }); });
   }
   function ktPlace(t) {   // position + travel direction from (edge, direction, distance travelled)
     const e = KT.edges[t.e], u = t.f === 1 ? t.s : e.len - t.s;
@@ -4026,6 +4067,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     const f = bigFrame(), g = bigC.getContext('2d');
     g.drawImage(bigBase, 0, 0);
     g.fillStyle = '#e8e8e8'; for (const t of ktTraffic) { g.beginPath(); g.arc(f.X(t.pos.x), f.Z(t.pos.z), 2.5, 0, Math.PI * 2); g.fill(); }
+    navDrawMap(g, f.X, f.Z, 5);
     // player arrow (x = east to the right, z = south downwards, so north is up)
     const px = f.X(S.pos.x), pz = f.Z(S.pos.z), hx = Math.sin(S.heading), hz = Math.cos(S.heading);
     g.save(); g.translate(px, pz); g.rotate(Math.atan2(-hx, hz));
@@ -4047,12 +4089,141 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     cancelAnimationFrame(bigRaf);
     if (on) {
       if (!bigBase) bigBuild();
+      navPlaces();
       const f = bigFrame(); bigC.width = f.W; bigC.height = f.H;
       bigDraw();
     }
   }
   mini.addEventListener('click', () => setBigmap(true));
-  bigEl.addEventListener('click', () => setBigmap(false));
+  bigEl.addEventListener('click', e => { if (e.target === bigEl) setBigmap(false); });
+  document.getElementById('bigClose').addEventListener('click', () => setBigmap(false));
+  document.getElementById('navClear').addEventListener('click', () => { navSet(null); setBigmap(false); });
+  bigC.addEventListener('click', e => {
+    const f = bigFrame(), rc = bigC.getBoundingClientRect(), cx = (e.clientX - rc.left) * bigC.width / rc.width, cz = (e.clientY - rc.top) * bigC.height / rc.height;
+    const [bx0, bz0] = KT.bounds, wx = bx0 + cx / f.sc, wz = bz0 + cz / f.sc;
+    let best = null, bd = 18 / f.sc * (bigC.width / rc.width);   // ~18 px on screen
+    for (const p of navPlaces()) { const d = Math.hypot(p.x - wx, p.z - wz); if (d < bd) { bd = d; best = p; } }
+    navSet(best || { n: 'Seçtiğin nokta', x: wx, z: wz }); setBigmap(false);
+  });
+  document.getElementById('navSel').addEventListener('change', e => { const p = navPlaces()[+e.target.value - 1]; if (p) { navSet(p); setBigmap(false); } e.target.value = ''; });
+  // ---------- navigation: shortest path on the OSM road graph to a picked place, drawn on the road, the maps and a HUD arrow ----------
+  const NAV = { dest: null, pts: null, cum: null, idx: 0, mesh: null, t: 0, lastRe: -9 };
+  let navList = null;
+  function navPlaces() {
+    if (navList) return navList;
+    const L = (KT.names || []).map(it => ({ n: it.n, x: it.x, z: it.z, k: it.k }));
+    if (KT.otogar) L.push({ n: 'Otogar', x: KT.otogar[0], z: KT.otogar[1], k: 'yer' });
+    if (KT.vase) L.push({ n: 'Zafer Meydanı (Vazo)', x: KT.vase[0], z: KT.vase[1], k: 'yer' });
+    for (const b of KT.extra || []) if (b.n === 'Onur Tekel') L.push({ n: 'Onur Tekel', x: b.ent.mx, z: b.ent.mz, k: 'yer' });
+    const seen = new Set(); navList = L.filter(p => !seen.has(p.n) && seen.add(p.n));
+    const sel = document.getElementById('navSel'), grp = { cami: 'Camiler', okul: 'Okullar', kurum: 'Kurumlar', avm: 'Alışveriş', yer: 'Diğer yerler' };
+    for (const k of Object.keys(grp)) {
+      const og = document.createElement('optgroup'); og.label = grp[k];
+      navList.map((p, i) => [p, i]).filter(([p]) => p.k === k).sort((a, b) => a[0].n.localeCompare(b[0].n, 'tr')).forEach(([p, i]) => { const o = document.createElement('option'); o.value = i + 1; o.textContent = p.n; og.appendChild(o); });
+      if (og.children.length) sel.appendChild(og);
+    }
+    return navList;
+  }
+  function navNearestEdge(x, z) {
+    let best = null, bd = 1e18;
+    KT.edges.forEach((e, ei) => {
+      for (let i = 0; i < e.pts.length - 1; i++) {
+        const [ax, az] = e.pts[i], [bx, bz] = e.pts[i + 1], vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2)), qx = ax + vx * t, qz = az + vz * t, d = (x - qx) ** 2 + (z - qz) ** 2;
+        if (d < bd) { bd = d; best = { ei, i, t, u: e.cum[i] + Math.sqrt(l2) * t, qx, qz }; }
+      }
+    });
+    return best;
+  }
+  function navRoute(x0, z0, x1, z1, oneway) {
+    const A = navNearestEdge(x0, z0), B = navNearestEdge(x1, z1); if (!A || !B) return null;
+    const eA = KT.edges[A.ei], eB = KT.edges[B.ei];
+    // edge part from a projection to one of its ends
+    const seg = (e, i, q, toB) => { const out = [[q.qx, q.qz]]; if (toB) for (let k = q.i + 1; k < e.pts.length; k++) out.push(e.pts[k]); else for (let k = q.i; k >= 0; k--) out.push(e.pts[k]); return out; };
+    if (A.ei === B.ei) { const fw = B.u >= A.u; if (fw || !eA.o || !oneway) { const out = [[A.qx, A.qz]]; if (fw) for (let k = A.i + 1; k <= B.i; k++) out.push(eA.pts[k]); else for (let k = A.i; k > B.i; k--) out.push(eA.pts[k]); out.push([B.qx, B.qz]); return out; } }
+    const dist = new Map(), prev = new Map(), heap = [];
+    const push = (n, d) => { heap.push([d, n]); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    const start = (n, d, how) => { if (d < (dist.get(n) ?? 1e18)) { dist.set(n, d); prev.set(n, how); push(n, d); } };
+    start(eA.b, eA.len - A.u, { s: true, toB: true });
+    if (!eA.o || !oneway) start(eA.a, A.u, { s: true, toB: false });
+    const goal = new Map([[eB.a, B.u]]); if (!eB.o || !oneway) goal.set(eB.b, eB.len - B.u);
+    let bestN = null, bestD = 1e18;
+    while (heap.length) {
+      const [d, n] = pop(); if (d > (dist.get(n) ?? 1e18)) continue; if (d >= bestD) break;
+      if (goal.has(n) && d + goal.get(n) < bestD) { bestD = d + goal.get(n); bestN = n; }
+      const nb = oneway ? (KT.adj.get(n) || []) : (KT.adjAll.get(n) || []);
+      for (const x of nb) { const e = KT.edges[x.e], m = x.f === 1 ? e.b : e.a, nd = d + e.len; if (nd < (dist.get(m) ?? 1e18)) { dist.set(m, nd); prev.set(m, { n, e: x.e, f: x.f }); push(m, nd); } }
+    }
+    if (bestN == null) return oneway ? navRoute(x0, z0, x1, z1, false) : null;
+    const chain = []; let n = bestN, h;
+    while (!(h = prev.get(n)).s) { chain.push(h); n = h.n; }
+    const out = seg(eA, 0, A, h.toB);
+    for (let k = chain.length - 1; k >= 0; k--) { const e = KT.edges[chain[k].e], P = chain[k].f === 1 ? e.pts : [...e.pts].reverse(); for (let j = 1; j < P.length; j++) out.push(P[j]); }
+    // last edge: from bestN to the projection
+    if (bestN === eB.a) for (let k = 1; k <= B.i; k++) out.push(eB.pts[k]); else for (let k = eB.pts.length - 2; k > B.i; k--) out.push(eB.pts[k]);
+    out.push([B.qx, B.qz]);
+    return out;
+  }
+  function navSet(p) {
+    NAV.dest = p; NAV.pts = null; NAV.idx = 0;
+    if (NAV.mesh) { ktG.remove(NAV.mesh); NAV.mesh.geometry.dispose(); NAV.mesh = null; }
+    document.getElementById('navHud').hidden = !p; document.getElementById('navClear').hidden = !p;
+    if (!p) return;
+    navBuild(); toast('Rota: ' + p.n);
+  }
+  function navBuild() {
+    const p = NAV.dest, r = navRoute(S.pos.x, S.pos.z, p.x, p.z, true);
+    NAV.lastRe = clock;
+    if (!r) { toastBad('Oraya yol bulunamadı'); NAV.dest = null; document.getElementById('navHud').hidden = true; return; }
+    // resample every 3 m
+    const P = [r[0]];
+    for (let i = 1; i < r.length; i++) { const a = P[P.length - 1], b = r[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.5) continue; const n = Math.ceil(L / 3); for (let k = 1; k <= n; k++) P.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+    const cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    NAV.pts = P; NAV.cum = cum; NAV.idx = 0;
+    if (NAV.mesh) { ktG.remove(NAV.mesh); NAV.mesh.geometry.dispose(); }
+    const pos = [], hw = 0.9;
+    const Y = (x, z, fx, fz) => { const d = ktDeckY(x, z, fx, fz); return (d == null ? ktHeight(x, z) : d) + 0.22; };
+    for (let i = 0; i < P.length - 1; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, fx = (bx - ax) / l, fz = (bz - az) / l, nx = -fz * hw, nz = fx * hw;
+      const ya = Y(ax, az, fx, fz), yb = Y(bx, bz, fx, fz);
+      if (i % 3 === 2) {   // chevrons pointing the way
+        pos.push(ax + nx, ya, az + nz, bx, yb, bz, ax + fx * 1.2, ya, az + fz * 1.2, ax - nx, ya, az - nz, ax + fx * 1.2, ya, az + fz * 1.2, bx, yb, bz);
+      } else pos.push(ax + nx * 0.35, ya, az + nz * 0.35, ax - nx * 0.35, ya, az - nz * 0.35, bx - nx * 0.35, yb, bz - nz * 0.35, ax + nx * 0.35, ya, az + nz * 0.35, bx - nx * 0.35, yb, bz - nz * 0.35, bx + nx * 0.35, yb, bz + nz * 0.35);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    NAV.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x2f9bff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    NAV.mesh.renderOrder = 3; ktG.add(NAV.mesh);
+  }
+  function navStep(dt) {
+    if (!NAV.dest || !NAV.pts) return;
+    const P = NAV.pts; let bi = NAV.idx, bd = 1e18;
+    for (let i = Math.max(0, NAV.idx - 10); i < Math.min(P.length, NAV.idx + 80); i++) { const d = Math.hypot(P[i][0] - S.pos.x, P[i][1] - S.pos.z); if (d < bd) { bd = d; bi = i; } }
+    NAV.idx = bi;
+    const toDest = Math.hypot(NAV.dest.x - S.pos.x, NAV.dest.z - S.pos.z);
+    if (toDest < 28 || (bi >= P.length - 3 && bd < 25)) { const n = NAV.dest.n; navSet(null); toast('🏁 Vardın: ' + n); return; }
+    if (bd > 35 && clock - NAV.lastRe > 2) { navBuild(); return; }
+    const left = NAV.cum[P.length - 1] - NAV.cum[bi];
+    // direction to a point ~25 m ahead on the route, relative to the car heading
+    const ah = P[Math.min(P.length - 1, bi + 8)], a = Math.atan2(ah[0] - S.pos.x, ah[1] - S.pos.z);
+    let rel = a - S.heading; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+    // the next real turn: largest heading change in the next 25-90 m
+    let turn = '';
+    for (let i = bi + 3; i < Math.min(P.length - 4, bi + 30); i++) {
+      const h1 = Math.atan2(P[i][0] - P[i - 3][0], P[i][1] - P[i - 3][1]), h2 = Math.atan2(P[i + 4][0] - P[i][0], P[i + 4][1] - P[i][1]);
+      let dh = h2 - h1; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      if (Math.abs(dh) > 0.7) { turn = (dh > 0 ? 'Sola dön' : 'Sağa dön') + ' · ' + Math.round((NAV.cum[i] - NAV.cum[bi]) / 10) * 10 + ' m'; break; }
+    }
+    const arr = document.getElementById('navArrow'); arr.style.transform = 'rotate(' + (-rel) + 'rad)';
+    document.getElementById('navTxt').textContent = NAV.dest.n + ' · ' + (left >= 1000 ? (left / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(left / 10) * 10 + ' m') + (turn ? ' · ' + turn : '');
+  }
+  function navDrawMap(g, X, Z, lw) {
+    if (!NAV.dest || !NAV.pts) return;
+    g.strokeStyle = '#2f9bff'; g.lineWidth = lw; g.lineCap = g.lineJoin = 'round'; g.beginPath();
+    for (let i = NAV.idx; i < NAV.pts.length; i += 2) { const p = NAV.pts[i]; i === NAV.idx ? g.moveTo(X(p[0]), Z(p[1])) : g.lineTo(X(p[0]), Z(p[1])); }
+    const q = NAV.pts[NAV.pts.length - 1]; g.lineTo(X(q[0]), Z(q[1])); g.stroke();
+    g.fillStyle = '#ff3b5c'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(X(NAV.dest.x), Z(NAV.dest.z), lw + 3, 0, Math.PI * 2); g.fill(); g.stroke();
+  }
   function drawMinimap() {
     if (++miniTick % 2) return;
     const g = mctx; g.clearRect(0, 0, MS, MS);
@@ -4065,6 +4236,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     const X = x => MS / 2 - (x - cx0) * k, Z = z => MS / 2 - (z - cz0) * k;
     if (S.mode === 'kutahya') {
       if (KT.ready) {
+        navDrawMap(g, X, Z, 4);
         g.fillStyle = '#4a525d';
         for (const n of KT.near(S.pos.x, S.pos.z, 110)) {
           const b = KT.blds[n]; g.beginPath();
