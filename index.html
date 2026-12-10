@@ -2453,7 +2453,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 
   // ---------- Kütahya mode: the real city centre (OpenStreetMap buildings + SRTM terrain), loaded on demand ----------
   const ktG = new THREE.Group(); ktG.visible = false; scene.add(ktG);
-  const KT_VER = '48';   // bump when the Kütahya data files change, so browsers do not keep an old copy
+  const KT_VER = '49';   // bump when the Kütahya data files change, so browsers do not keep an old copy
   const KT = { ready: false, loading: null };
   function ktLoad() {
     if (KT.loading) return KT.loading;
@@ -2528,6 +2528,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     for (let i = 0; i < hb.length; i++) hb[i] = (bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8)) << 16 >> 16;
     ktRoads(d);
     KT.g = g; KT.h = hb; KT.bounds = d.bounds; KT.start = d.start; KT.vase = d.vase; KT.otogar = d.otogar;
+    ktDecks(d);
     // buildings: rings of x,z pairs, hashed by 20 m cells for collision and the minimap
     const C = 20, hash = new Map(), key = (i, j) => i * 100003 + j;
     KT.blds = d.buildings.map(r => {
@@ -3019,6 +3020,87 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       if (it.sp.visible) it.sp.material.opacity = Math.min(1, (260 - dd) / 60);
     }
   }
+  // ---- bridges / overpasses: decks with ramps (json decks: centre polyline, width, height offset per point) ----
+  function ktDecks(d) {
+    const C = 24, hash = new Map(), ph = new Map(), key = (i, j) => i * 100003 + j;
+    KT.decks = (d.decks || []).map((q, di) => {
+      const pts = []; for (let i = 0; i < q.p.length; i += 2) pts.push([q.p[i], q.p[i + 1]]);
+      const ys = pts.map((p, i) => ktHeight(p[0], p[1]) + q.o[i] + 0.12);
+      for (let i = 1; i < ys.length - 1; i++) if (q.o[i] >= 6) ys[i] = Math.max(ys[i], (ys[i - 1] + ys[i + 1]) / 2 - 0.01);   // smooth the flat part a bit
+      for (let i = 0; i < pts.length - 1; i++) {
+        const x0 = Math.min(pts[i][0], pts[i + 1][0]) - q.w, x1 = Math.max(pts[i][0], pts[i + 1][0]) + q.w, z0 = Math.min(pts[i][1], pts[i + 1][1]) - q.w, z1 = Math.max(pts[i][1], pts[i + 1][1]) + q.w;
+        for (let a = Math.floor(x0 / C); a <= Math.floor(x1 / C); a++) for (let b = Math.floor(z0 / C); b <= Math.floor(z1 / C); b++) { const k = key(a, b); if (!hash.has(k)) hash.set(k, []); hash.get(k).push([di, i]); }
+      }
+      return { pts, ys, o: q.o, w: q.w };
+    });
+    KT.deckAtRaw = (x, z) => {
+      const l = hash.get(key(Math.floor(x / C), Math.floor(z / C))); if (!l) return [];
+      const out = [];
+      for (const [di, i] of l) {
+        const D = KT.decks[di], [ax, az] = D.pts[i], [bx, bz] = D.pts[i + 1], vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L2)), qx = ax + vx * t, qz = az + vz * t, L = Math.sqrt(L2);
+        const nx = -vz / L, nz = vx / L, lat = (x - qx) * nx + (z - qz) * nz;
+        if (Math.abs(lat) > D.w / 2 + 3 || Math.hypot(x - qx, z - qz) > D.w / 2 + 3) continue;
+        out.push({ i: di, lat, nx, nz, w: D.w, y: D.ys[i] + (D.ys[i + 1] - D.ys[i]) * t, o: D.o[i] + (D.o[i + 1] - D.o[i]) * t });
+      }
+      return out;
+    };
+    // meshes: deck slab, side parapets, pillars on the raised part
+    const deckM = new THREE.MeshStandardMaterial({ color: 0x3a3b3e, roughness: 0.9 }), sideM = new THREE.MeshStandardMaterial({ color: 0xbdb8ae, roughness: 0.85 });
+    const dp = [], sp = [], pil = [];
+    const addPil = (x, z) => { const k = key(Math.floor(x / C), Math.floor(z / C)); if (!ph.has(k)) ph.set(k, []); ph.get(k).push([x, z]); };
+    for (const D of KT.decks) {
+      const n = D.pts.length, hw = D.w / 2 + 0.4, L = [], R = [];
+      for (let i = 0; i < n; i++) {
+        const a = D.pts[Math.max(0, i - 1)], b = D.pts[Math.min(n - 1, i + 1)], vx = b[0] - a[0], vz = b[1] - a[1], l = Math.hypot(vx, vz) || 1, nx = -vz / l, nz = vx / l;
+        L.push([D.pts[i][0] + nx * hw, D.pts[i][1] + nz * hw]); R.push([D.pts[i][0] - nx * hw, D.pts[i][1] - nz * hw]);
+      }
+      for (let i = 0; i < n - 1; i++) {
+        const y0 = D.ys[i], y1 = D.ys[i + 1], q = (p, y) => [p[0], y, p[1]];
+        dp.push(...q(L[i], y0), ...q(R[i], y0), ...q(R[i + 1], y1), ...q(L[i], y0), ...q(R[i + 1], y1), ...q(L[i + 1], y1));
+        if (Math.max(D.o[i], D.o[i + 1]) > 0.5) {
+          for (const S2 of [L, R]) {   // parapet (0.9 m) + slab edge down to 1.2 m under the deck
+            sp.push(...q(S2[i], y0 - 1.2), ...q(S2[i + 1], y1 - 1.2), ...q(S2[i + 1], y1 + 0.9), ...q(S2[i], y0 - 1.2), ...q(S2[i + 1], y1 + 0.9), ...q(S2[i], y0 + 0.9));
+          }
+          // underside
+          dp.push(...q(L[i], y0 - 1.2), ...q(L[i + 1], y1 - 1.2), ...q(R[i + 1], y1 - 1.2), ...q(L[i], y0 - 1.2), ...q(R[i + 1], y1 - 1.2), ...q(R[i], y0 - 1.2));
+        }
+      }
+      let last = -99;
+      for (let i = 0; i < n; i++) {
+        if (D.o[i] < 3.5 || i - last < 4) continue;
+        last = i; const g0 = ktHeight(D.pts[i][0], D.pts[i][1]) - 0.5, h = D.ys[i] - 1.2 - g0;
+        if (h < 1) continue;
+        pil.push(new THREE.BoxGeometry(1.4, h, 1.4).translate(D.pts[i][0], g0 + h / 2, D.pts[i][1])); addPil(D.pts[i][0], D.pts[i][1]);
+      }
+    }
+    const mk = (arr, m) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); m.side = THREE.DoubleSide; const me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; ktG.add(me); };
+    if (dp.length) mk(dp, deckM); if (sp.length) mk(sp, sideM);
+    if (pil.length) { const me = new THREE.Mesh(mergeGeometries(pil), sideM); me.castShadow = true; ktG.add(me); }
+    KT.pillars = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = ph.get(key(Math.floor(x / C) + i, Math.floor(z / C) + j)); if (l) out.push(...l); } return out; };
+    // lane dashes on the decks
+    const dash = [];
+    for (const D of KT.decks) for (let i = 0; i < D.pts.length - 1; i += 2) {
+      const [ax, az] = D.pts[i], [bx, bz] = D.pts[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l * 0.08, nz = (bx - ax) / l * 0.08;
+      const f = Math.min(1, 3 / l), ex = ax + (bx - ax) * f, ez = az + (bz - az) * f, y0 = D.ys[i] + 0.03, y1 = y0 + (D.ys[i + 1] - D.ys[i]) * f;
+      dash.push(ax + nx, y0, az + nz, ax - nx, y0, az - nz, ex - nx, y1, ez - nz, ax + nx, y0, az + nz, ex - nx, y1, ez - nz, ex + nx, y1, ez + nz);
+    }
+    if (dash.length) mk(dash, new THREE.MeshStandardMaterial({ color: 0xf2f2ea, roughness: 0.8 }));
+  }
+  // deck height for a car driving along (fx, fz): only decks running the same way (so cars under a bridge stay on the ground)
+  function ktDeckY(x, z, fx, fz) {
+    if (!KT.deckAtRaw) return null;
+    let best = null;
+    for (const h of KT.deckAtRaw(x, z)) if (Math.abs(h.lat) < h.w / 2 + 0.6 && Math.abs(h.nz * fx - h.nx * fz) > 0.8 && (best == null || h.y > best)) best = h.y;
+    return best;
+  }
+  // the deck under (x, z): keep `pref` if still on it, else the lowest-ramp one
+  function ktDeckAt(x, z, pref) {
+    if (!KT.deckAtRaw) return null;
+    const l = KT.deckAtRaw(x, z); if (!l.length) return null;
+    if (pref != null) { const m = l.filter(h => h.i === pref); if (m.length) return m.reduce((a, b) => Math.abs(a.lat) < Math.abs(b.lat) ? a : b); }
+    return l.reduce((a, b) => (Math.abs(a.lat) - a.w / 2 < 0) && !(Math.abs(b.lat) - b.w / 2 < 0) ? a : (Math.abs(b.lat) - b.w / 2 < 0) && !(Math.abs(a.lat) - a.w / 2 < 0) ? b : (a.o < b.o ? a : b));
+  }
   function ktStep(dt) {
     ktNamesStep();
     if (!KT.ready) { S.speed = 0; return; }
@@ -3045,7 +3127,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
         if (into < -0.2) { let tA = Math.atan2(fx - nx * into, fz - nz * into) - S.heading; tA = Math.atan2(Math.sin(tA), Math.cos(tA)); if (Math.abs(tA) < 1.2) S.heading += tA * Math.min(1, dt * 5); }
       }
     }
-    for (const [tx, tz, tr] of KT.poles(S.pos.x, S.pos.z)) {
+    if (S.deck == null) for (const [tx, tz, tr] of KT.poles(S.pos.x, S.pos.z)) {
       const ddx = S.pos.x - tx, ddz = S.pos.z - tz, dd = Math.hypot(ddx, ddz), m = tr + 0.9;
       if (dd < m && dd > 0.01) { S.pos.x = tx + ddx / dd * m; S.pos.z = tz + ddz / dd * m; hit = true; }
     }
@@ -3060,7 +3142,24 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     }
     // follow the ground: height under the car and pitch from the slope ahead
     const fx = Math.sin(S.heading), fz = Math.cos(S.heading);
-    const y = ktHeight(S.pos.x, S.pos.z), ya = ktHeight(S.pos.x + fx * 2, S.pos.z + fz * 2), yb = ktHeight(S.pos.x - fx * 2, S.pos.z - fz * 2);
+    let y = ktHeight(S.pos.x, S.pos.z), ya = ktHeight(S.pos.x + fx * 2, S.pos.z + fz * 2), yb = ktHeight(S.pos.x - fx * 2, S.pos.z - fz * 2);
+    // bridges: stay on a deck once on it; get on it only where its ramp meets the ground
+    const dk = ktDeckAt(S.pos.x, S.pos.z, S.deck);
+    if (S.deck != null && dk && dk.i === S.deck) {
+      if (Math.abs(dk.lat) > dk.w / 2 + 0.2 && dk.o > 1.2) {   // railing: push back onto the deck
+        const k = (Math.abs(dk.lat) - dk.w / 2 - 0.2) * Math.sign(dk.lat);
+        S.pos.x -= dk.nx * k; S.pos.z -= dk.nz * k; S.speed *= 0.9;
+      }
+      y = dk.y; const a2 = ktDeckAt(S.pos.x + fx * 2, S.pos.z + fz * 2, S.deck), b2 = ktDeckAt(S.pos.x - fx * 2, S.pos.z - fz * 2, S.deck);
+      ya = a2 && a2.i === S.deck ? a2.y : y; yb = b2 && b2.i === S.deck ? b2.y : y;
+    } else {
+      S.deck = null;
+      if (dk && dk.o < 0.9 && Math.abs(dk.lat) < dk.w / 2 + 0.5) { S.deck = dk.i; y = Math.max(y, dk.y); }
+      else for (const [px, pz] of KT.pillars(S.pos.x, S.pos.z)) {   // bridge pillars when driving underneath
+        const ddx = S.pos.x - px, ddz = S.pos.z - pz, dd = Math.hypot(ddx, ddz);
+        if (dd < 1.6 && dd > 0.01) { S.pos.x = px + ddx / dd * 1.6; S.pos.z = pz + ddz / dd * 1.6; S.speed *= 0.85; }
+      }
+    }
     S.pos.y = y;
     const grade = (ya - yb) / 4;
     S.pitch = -Math.atan(grade);
@@ -3303,9 +3402,10 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       }
       ktPlace(t);
       { // sit on the slope: height under both axles, pitch and roll from the ground
-        const fx = t.dir.x, fz = t.dir.z, yf = ktHeight(t.pos.x + fx * 1.6, t.pos.z + fz * 1.6), yr = ktHeight(t.pos.x - fx * 1.6, t.pos.z - fz * 1.6);
-        const yl = ktHeight(t.pos.x + fz * 0.9, t.pos.z - fx * 0.9), yrt = ktHeight(t.pos.x - fz * 0.9, t.pos.z + fx * 0.9);
-        t.pos.y = Math.min((yf + yr) / 2, ktHeight(t.pos.x, t.pos.z)) - 0.04;
+        const fx = t.dir.x, fz = t.dir.z, H = (x, z) => { const y = ktDeckY(x, z, fx, fz); return y == null ? ktHeight(x, z) : y; };
+        const yf = H(t.pos.x + fx * 1.6, t.pos.z + fz * 1.6), yr = H(t.pos.x - fx * 1.6, t.pos.z - fz * 1.6);
+        const yl = H(t.pos.x + fz * 0.9, t.pos.z - fx * 0.9), yrt = H(t.pos.x - fz * 0.9, t.pos.z + fx * 0.9);
+        t.pos.y = Math.min((yf + yr) / 2, H(t.pos.x, t.pos.z)) - 0.04;
         t.obj.rotation.order = 'YXZ';
         t.obj.rotation.x = -Math.atan2(yf - yr, 3.2); t.obj.rotation.z = Math.atan2(yl - yrt, 1.8) * 0.8;
       }
