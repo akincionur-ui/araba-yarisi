@@ -394,6 +394,7 @@ for p, t, oid in bldgs:
         if str(oid) == '192214685': continue   # Ulu Camii comes from KT_Simgeler
         if str(oid) == '1512421100': continue  # otogar terminal is built separately
         if str(oid) == '984942724': continue   # Belediye is drawn in the game from Onur's photo
+        if str(oid) == '374741159': continue   # Sera AVM is drawn in the game from Onur's photo
         ci = rr.randrange(len(WALLC)) if not relig else 5
         kind = rr.choice([0, 0, 1, 2]) if not relig else 2
         wm = WM[(kind, ci)]; smat = SM[rr.randrange(4)]

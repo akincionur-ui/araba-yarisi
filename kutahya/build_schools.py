@@ -65,7 +65,7 @@ for w in r.iter('way'):
     for cu in (-11, 11): d['buildings'].append(box(cu, 17, 7, 3))
     d['extraBlds'].append({'n': 'Kütahya Belediyesi', 'style': 'belediye', 'ring': ring, 'ent': ent})
 # public offices: name plates on their OSM buildings
-KURUM = {'984942724': 'Kütahya Belediyesi', '754169585': 'İl Milli Eğitim Müdürlüğü', '1089049530': 'İl Müftülüğü'}
+KURUM = {'984942724': 'Kütahya Belediyesi', '754169585': 'İl Milli Eğitim Müdürlüğü', '1089049530': 'İl Müftülüğü', '374741159': 'Sera Kütahya AVM'}
 kur = []
 for e in r.iter('way'):
     if e.get('id') in KURUM:
@@ -73,5 +73,18 @@ for e in r.iter('way'):
         la = sum(q[0] for q in p) / len(p); lo = sum(q[1] for q in p) / len(p)
         kur.append({'n': KURUM[e.get('id')], 'x': round((lo - LON0) * KX, 1), 'z': round(-(la - LAT0) * KY, 1)})
 d['kurumlar'] = kur
+# Sera Kütahya AVM after Onur's photo: entrance in the middle of the long side facing the street (edge 0)
+for w in r.iter('way'):
+    if w.get('id') != '374741159': continue
+    pts = [((nodes[n.get('ref')][1] - LON0) * KX, -(nodes[n.get('ref')][0] - LAT0) * KY) for n in w.findall('nd')][:-1]
+    poly = _Poly(pts)
+    a_, b_ = pts[0], pts[1]
+    ux, uz = b_[0] - a_[0], b_[1] - a_[1]; L = math.hypot(ux, uz); ux /= L; uz /= L
+    nx, nz = uz, -ux
+    mx, mz = (a_[0] + b_[0]) / 2, (a_[1] + b_[1]) / 2
+    if poly.contains(__import__('shapely').geometry.Point(mx + nx * 3, mz + nz * 3)): nx, nz = -nx, -nz
+    ring = [round(v, 2) for q in pts for v in q]
+    d['extraBlds'].append({'n': 'Sera Kütahya AVM', 'style': 'avm', 'ring': ring,
+                           'ent': {'mx': round(mx, 2), 'mz': round(mz, 2), 'ux': round(ux, 4), 'uz': round(uz, 4), 'nx': round(nx, 4), 'nz': round(nz, 4)}})
 json.dump(d, open(sys.argv[2], 'w'), separators=(',', ':'))
 print(len(out), [o['n'] for o in out])

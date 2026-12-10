@@ -2453,7 +2453,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 
   // ---------- Kütahya mode: the real city centre (OpenStreetMap buildings + SRTM terrain), loaded on demand ----------
   const ktG = new THREE.Group(); ktG.visible = false; scene.add(ktG);
-  const KT_VER = '45';   // bump when the Kütahya data files change, so browsers do not keep an old copy
+  const KT_VER = '47';   // bump when the Kütahya data files change, so browsers do not keep an old copy
   const KT = { ready: false, loading: null };
   function ktLoad() {
     if (KT.loading) return KT.loading;
@@ -2701,6 +2701,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
   function ktExtraBlds(d) {
     for (const b of d.extraBlds || []) {
       if (b.style === 'belediye') { ktBelediye(b); continue; }
+      if (b.style === 'avm') { ktAvm(b); continue; }
       const r = b.ring, FH = 3.4, H = b.floors * FH + 1.0, BAY = 6.0;
       const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
       const fl = b.floors, ph = 512 / (fl + 0.3);   // pixel height of a floor; a plinth band at the bottom
@@ -2861,6 +2862,70 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     }    // less sky reflection, so the dark stone and the red flag keep their colour
     for (let i = c0; i < ktG.children.length; i++) { const m = ktG.children[i].material; (Array.isArray(m) ? m : [m]).forEach(q => { q.envMapIntensity = 0.3; }); }
   }
+  // Sera Kütahya AVM after Onur's photo: red-orange cladding, glass shopfronts on the ground floor, a tall glass
+  // entrance block in the middle of the street side under a round white canopy with the SERA KÜTAHYA letters
+  function ktAvm(b) {
+    const r = b.ring, n = r.length / 2, e = b.ent, c0 = ktG.children.length;
+    const P = []; for (let i = 0; i < n; i++) P.push([r[2 * i], r[2 * i + 1]]);
+    let y0 = 1e9; for (const p of P) y0 = Math.min(y0, ktHeight(p[0], p[1])); y0 -= 0.5;
+    const H = 15, yT = y0 + H;
+    const mk = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+    // one 12 m bay, full height: cladding panels above, a shop window band below
+    const wallTex = mk(512, 640, (g, w, h) => {
+      g.fillStyle = '#c8502c'; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 32) { g.fillStyle = x % 64 ? '#d25a33' : '#bd4a28'; g.fillRect(x, 0, 30, h * 0.66); }
+      g.fillStyle = 'rgba(0,0,0,0.15)'; for (let y = 0; y < h * 0.66; y += 40) g.fillRect(0, y, w, 2);
+      g.fillStyle = '#e8e6e0'; g.fillRect(0, h * 0.64, w, 14);                    // white band over the shops
+      g.fillStyle = '#2f4250'; g.fillRect(16, h * 0.68, w - 32, h * 0.32 - 8);   // shop glass
+      g.fillStyle = '#9fb3c2'; for (let x = 16; x < w; x += 96) g.fillRect(x, h * 0.68, 4, h * 0.32 - 8);
+      g.fillStyle = '#e8e6e0'; g.fillRect(0, h * 0.68, 16, h); g.fillRect(w - 16, h * 0.68, 16, h);
+    });
+    const wall = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.75, side: THREE.DoubleSide });
+    const pos = [], uv = [];
+    for (let i = 0; i < n; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[(i + 1) % n], L = Math.hypot(bx - ax, bz - az), u = Math.max(1, Math.round(L / 12));
+      pos.push(ax, y0, az, bx, y0, bz, bx, yT, bz, ax, y0, az, bx, yT, bz, ax, yT, az); uv.push(0, 0, u, 0, u, 1, 0, 0, u, 1, 0, 1);
+    }
+    const gw = new THREE.BufferGeometry(); gw.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gw.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); gw.computeVertexNormals();
+    const mw = new THREE.Mesh(gw, wall); mw.castShadow = mw.receiveShadow = true; ktG.add(mw);
+    // flat roof with a white parapet line
+    const tris = THREE.ShapeUtils.triangulateShape(P.map(p => new THREE.Vector2(p[0], p[1])), []);
+    const rp = []; for (const t of tris) for (const k of t) rp.push(P[k][0], yT, P[k][1]);
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.computeVertexNormals();
+    ktG.add(new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ color: 0x9a9590, roughness: 0.9, side: THREE.DoubleSide })));
+    const pp = []; for (let i = 0; i < n; i++) { const [ax, az] = P[i], [bx, bz] = P[(i + 1) % n]; pp.push(ax, yT, az, bx, yT, bz, bx, yT + 0.8, bz, ax, yT, az, bx, yT + 0.8, bz, ax, yT + 0.8, az); }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); pg.computeVertexNormals();
+    const white = new THREE.MeshStandardMaterial({ color: 0xf1f0ec, roughness: 0.5, side: THREE.DoubleSide });
+    ktG.add(new THREE.Mesh(pg, white));
+    // entrance: glass block sticking out 5 m, 34 m wide, 20 m tall, with mullions
+    const rot = Math.atan2(e.nx, e.nz), at = (cu, cn) => [e.mx + e.ux * cu + e.nx * cn, e.mz + e.uz * cu + e.nz * cn];
+    const yg = ktHeight(...at(0, 8)) - 0.2;
+    const glassTex = mk(256, 512, (g, w, h) => {
+      g.fillStyle = '#3f5d70'; g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y++) { g.fillStyle = `rgba(200,225,240,${0.18 * (1 - y / h)})`; g.fillRect(0, y, w, 1); }
+      g.fillStyle = '#e9ecee'; for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 4, h); for (let y = 0; y < h; y += 64) g.fillRect(0, y, w, 3);
+    });
+    glassTex.repeat.set(6, 1);
+    const glass = new THREE.MeshStandardMaterial({ map: glassTex, roughness: 0.15, metalness: 0.3 });
+    const [gx, gz] = at(0, 2.5), gb = new THREE.Mesh(new THREE.BoxGeometry(34, 20, 5), glass);
+    gb.position.set(gx, yg + 10, gz); gb.rotation.y = rot; ktG.add(gb);
+    // round white canopy (oval disc) on two white columns, with the name on its front edge
+    const [cx, cz] = at(0, 9), cH = yg + 18;
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1.4, 48), white);
+    disc.scale.set(26, 1, 12); disc.position.set(cx, cH, cz); disc.rotation.y = rot; ktG.add(disc);
+    for (const cu of [-9, 9]) { const [px, pz] = at(cu, 15); const col = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, cH - yg, 12), white); col.position.set(px, yg + (cH - yg) / 2, pz); ktG.add(col); }
+    const nameTex = mk(1024, 128, (g, w, h) => {
+      g.clearRect(0, 0, w, h); g.font = 'bold 96px Inter, sans-serif'; g.fillStyle = '#e0892c'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SERA KÜTAHYA', w / 2, h / 2 + 4);
+    });
+    const [nx2, nz2] = at(0, 21.1), nm = new THREE.Mesh(new THREE.PlaneGeometry(22, 2.75), new THREE.MeshStandardMaterial({ map: nameTex, transparent: true, emissiveMap: nameTex, emissive: 0x553311, roughness: 0.5 }));
+    nm.position.set(nx2, cH + 1.9, nz2); nm.rotation.y = rot; ktG.add(nm);
+    KT.plateMats = KT.plateMats || []; KT.plateMats.push(nm.material);
+    // a strip of white awning frames (terrace) on both sides of the entrance
+    const fr = [];
+    for (const side of [-1, 1]) for (let k = 0; k < 6; k++) { const [px, pz] = at(side * (24 + k * 6), 2.2); fr.push(new THREE.BoxGeometry(0.35, 6, 0.35).translate(px, yg + 3, pz)); }
+    ktG.add(new THREE.Mesh(mergeGeometries(fr), white));
+    for (let i = c0; i < ktG.children.length; i++) { const m = ktG.children[i].material; (Array.isArray(m) ? m : [m]).forEach(q => { q.envMapIntensity = 0.35; }); }
+  }
   function ktNiceName(n) {
     n = n.replace(/\s*\(\s*/g, ' (').replace(/\s*\)\s*/g, ') ').trim();
     n = n.split(' ').map(w => w.startsWith('(') ? '(' + w.charAt(1).toLocaleUpperCase('tr') + w.slice(2) : w.charAt(0).toLocaleUpperCase('tr') + w.slice(1)).join(' ');
@@ -2872,13 +2937,13 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     for (const q of d.mosques || []) if (q.n) KT.names.push({ n: ktNiceName(q.n), x: q.x, z: q.z, y: q.y + Math.max(2.5, Math.min(11, q.r)) * 1.4 + 3, k: 'cami' });
     const add = (n, x, z, h, k) => KT.names.push({ n, x, z, y: ktHeight(x, z) + h, k });
     for (const q of d.schools || []) add(q.n, q.x, q.z, 15, 'okul');
-    for (const q of d.kurumlar || []) add(q.n, q.x, q.z, 20, 'kurum');
+    for (const q of d.kurumlar || []) add(q.n, q.x, q.z, 20, /AVM/.test(q.n) ? 'avm' : 'kurum');
     add('Ulu Camii', -495.9, 342.7, 32, 'cami'); add('Kütahya Valiliği', 252.1, 29.0, 22, 'kurum'); add('Saat Kulesi', 417.8, 96.9, 31, 'yer'); add('Kütahya Kalesi', -890.1, 129.5, 16, 'yer');
     const grp = new THREE.Group(); KT.nameG = grp; ktG.add(grp);
     for (const it of KT.names) {
       const c = document.createElement('canvas'), g = c.getContext('2d'); g.font = 'bold 40px Inter, sans-serif';
       const w = Math.ceil(g.measureText(it.n).width) + 48; c.width = w; c.height = 64;
-      g.fillStyle = it.k === 'cami' ? 'rgba(18,70,60,0.88)' : it.k === 'okul' ? 'rgba(170,70,10,0.9)' : it.k === 'kurum' ? 'rgba(140,20,30,0.9)' : 'rgba(30,40,90,0.88)';
+      g.fillStyle = it.k === 'cami' ? 'rgba(18,70,60,0.88)' : it.k === 'okul' ? 'rgba(170,70,10,0.9)' : it.k === 'kurum' ? 'rgba(140,20,30,0.9)' : it.k === 'avm' ? 'rgba(110,40,140,0.92)' : 'rgba(30,40,90,0.88)';
       g.beginPath(); g.roundRect(2, 2, w - 4, 60, 14); g.fill();
       g.strokeStyle = '#e9d39a'; g.lineWidth = 3; g.stroke();
       g.font = 'bold 40px Inter, sans-serif'; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(it.n, w / 2, 34);
@@ -3770,10 +3835,10 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
       g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.strokeText(txt, f.X(x), f.Z(z)); g.fillStyle = col; g.fillText(txt, f.X(x), f.Z(z));
     };
     for (const it of KT.names || []) {
-      g.fillStyle = it.k === 'cami' ? '#5fd3a8' : it.k === 'okul' ? '#ffa04a' : it.k === 'kurum' ? '#ff6b6b' : '#9fb4ff'; g.beginPath(); g.arc(f.X(it.x), f.Z(it.z), 5, 0, Math.PI * 2); g.fill();
+      g.fillStyle = it.k === 'cami' ? '#5fd3a8' : it.k === 'okul' ? '#ffa04a' : it.k === 'kurum' ? '#ff6b6b' : it.k === 'avm' ? '#d38bff' : '#9fb4ff'; g.beginPath(); g.arc(f.X(it.x), f.Z(it.z), 5, 0, Math.PI * 2); g.fill();
       g.font = 'bold 13px Inter, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.8)';
       const hw = g.measureText(it.n).width / 2 + 3, lx = Math.max(hw, Math.min(f.W - hw, f.X(it.x)));
-      g.strokeText(it.n, lx, f.Z(it.z) - 9); g.fillStyle = it.k === 'cami' ? '#bff5df' : it.k === 'okul' ? '#ffd2a8' : it.k === 'kurum' ? '#ffc2c2' : '#d3dcff'; g.fillText(it.n, lx, f.Z(it.z) - 9);
+      g.strokeText(it.n, lx, f.Z(it.z) - 9); g.fillStyle = it.k === 'cami' ? '#bff5df' : it.k === 'okul' ? '#ffd2a8' : it.k === 'kurum' ? '#ffc2c2' : it.k === 'avm' ? '#ecd0ff' : '#d3dcff'; g.fillText(it.n, lx, f.Z(it.z) - 9);
     }
     g.fillStyle = '#3aa0c8'; g.beginPath(); g.arc(f.X(KT.vase[0]), f.Z(KT.vase[1]), 7, 0, Math.PI * 2); g.fill();
     label('Vazo', KT.vase[0], KT.vase[1] - 14, '#9fdcf2');
