@@ -13,7 +13,7 @@ os.makedirs(OUT, exist_ok=True)
 S, W, N, E = 39.4140, 29.9700, 39.4265, 29.9930   # origin box (keeps old coordinates)
 LAT0, LON0 = (S + N) / 2, (W + E) / 2
 KX = 111320.0 * math.cos(math.radians(LAT0)); KY = 110574.0
-S, W, N, E = 39.4140, 29.9700, 39.4450, 30.0120   # map extent (to the otogar)
+S, W, N, E = 39.3830, 29.9700, 39.4450, 30.0460   # map extent (otogar + south-east, Dec 10)
 XMIN, XMAX, YMIN, YMAX = (W - LON0) * KX, (E - LON0) * KX, (S - LAT0) * KY, (N - LAT0) * KY
 def INB(x, y, m=0.0): return XMIN - m < x < XMAX + m and YMIN - m < y < YMAX + m
 def proj(lat, lon): return ((lon - LON0) * KX, (lat - LAT0) * KY)

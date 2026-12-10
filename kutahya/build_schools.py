@@ -73,6 +73,26 @@ for e in r.iter('way'):
         la = sum(q[0] for q in p) / len(p); lo = sum(q[1] for q in p) / len(p)
         kur.append({'n': KURUM[e.get('id')], 'x': round((lo - LON0) * KX, 1), 'z': round(-(la - LAT0) * KY, 1)})
 d['kurumlar'] = kur
+# Onur Tekel (Onur's own shop photo) at the spot he gave: a 4-floor apartment set back from the road, shop on the ground floor
+TK_LA, TK_LO = 39.3988866, 30.02412
+x, z = (TK_LO - LON0) * KX, -(TK_LA - LAT0) * KY
+best, bd = None, 1e9
+for e in d['roads']:
+    p = e['p']
+    for k in range(0, len(p) - 2, 2):
+        ax, az, bx, bz = p[k], p[k + 1], p[k + 2], p[k + 3]; vx, vz = bx - ax, bz - az; l2 = vx * vx + vz * vz or 1
+        t = max(0, min(1, ((x - ax) * vx + (z - az) * vz) / l2)); qx, qz = ax + vx * t, az + vz * t
+        dd = math.hypot(x - qx, z - qz)
+        if dd < bd: bd, best = dd, (qx, qz, vx, vz, e['w'])
+qx, qz, vx, vz, rw = best; L = math.hypot(vx, vz); ux, uz = vx / L, vz / L
+nx, nz = -uz, ux   # pick the side of the road the pin is on (or the left side when it sits on the centre line)
+if (x - qx) * nx + (z - qz) * nz < 0: nx, nz = -nx, -nz
+fx, fz = qx + nx * (rw / 2 + 4.0), qz + nz * (rw / 2 + 4.0)   # front wall line: half road + 4 m sidewalk
+cx, cz = fx + nx * 5.0, fz + nz * 5.0                        # 12 m wide, 10 m deep
+ring = [round(v, 2) for (a_, b_) in ((-6, -5), (6, -5), (6, 5), (-6, 5)) for v in (cx + ux * a_ + nx * b_, cz + uz * a_ + nz * b_)]
+d['buildings'].append(ring)
+d['extraBlds'].append({'n': 'Onur Tekel', 'style': 'tekel', 'ring': ring,
+                       'ent': {'mx': round(fx, 2), 'mz': round(fz, 2), 'ux': round(ux, 4), 'uz': round(uz, 4), 'nx': round(-nx, 4), 'nz': round(-nz, 4)}})
 # Sera Kütahya AVM after Onur's photo: entrance in the middle of the long side facing the street (edge 0)
 for w in r.iter('way'):
     if w.get('id') != '374741159': continue

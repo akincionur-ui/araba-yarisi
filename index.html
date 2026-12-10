@@ -2453,7 +2453,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 
   // ---------- Kütahya mode: the real city centre (OpenStreetMap buildings + SRTM terrain), loaded on demand ----------
   const ktG = new THREE.Group(); ktG.visible = false; scene.add(ktG);
-  const KT_VER = '47';   // bump when the Kütahya data files change, so browsers do not keep an old copy
+  const KT_VER = '48';   // bump when the Kütahya data files change, so browsers do not keep an old copy
   const KT = { ready: false, loading: null };
   function ktLoad() {
     if (KT.loading) return KT.loading;
@@ -2702,6 +2702,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     for (const b of d.extraBlds || []) {
       if (b.style === 'belediye') { ktBelediye(b); continue; }
       if (b.style === 'avm') { ktAvm(b); continue; }
+      if (b.style === 'tekel') { ktTekel(b); continue; }
       const r = b.ring, FH = 3.4, H = b.floors * FH + 1.0, BAY = 6.0;
       const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
       const fl = b.floors, ph = 512 / (fl + 0.3);   // pixel height of a floor; a plinth band at the bottom
@@ -2925,6 +2926,32 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     for (const side of [-1, 1]) for (let k = 0; k < 6; k++) { const [px, pz] = at(side * (24 + k * 6), 2.2); fr.push(new THREE.BoxGeometry(0.35, 6, 0.35).translate(px, yg + 3, pz)); }
     ktG.add(new THREE.Mesh(mergeGeometries(fr), white));
     for (let i = c0; i < ktG.children.length; i++) { const m = ktG.children[i].material; (Array.isArray(m) ? m : [m]).forEach(q => { q.envMapIntensity = 0.35; }); }
+  }
+  // Onur Tekel: Onur's own shop photo on the ground floor of a cream 4-floor apartment (unlit, so the photo keeps its colours)
+  function ktTekel(b) {
+    const r = b.ring, e = b.ent, P = [0, 1, 2, 3].map(i => [r[2 * i], r[2 * i + 1]]);
+    let y0 = 1e9; for (const p of P) y0 = Math.min(y0, ktHeight(p[0], p[1])); y0 -= 0.4;
+    const FH = 3.0, shopH = 12 * 900 / 1600, yT = y0 + shopH + 3 * FH;
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
+    g.fillStyle = '#e6dcc4'; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#ffffff'; g.fillRect(60, 50, 136, 150); g.fillStyle = '#3a4c5c'; g.fillRect(68, 58, 120, 134); g.fillStyle = '#ffffff'; g.fillRect(126, 58, 5, 134);
+    g.fillStyle = '#b07a5a'; g.fillRect(56, 200, 144, 18);   // flower boxes like the photo
+    const wt = new THREE.CanvasTexture(c); wt.colorSpace = THREE.SRGBColorSpace; wt.wrapS = wt.wrapT = THREE.RepeatWrapping;
+    const wall = new THREE.MeshStandardMaterial({ map: wt, roughness: 0.85, side: THREE.DoubleSide });
+    const pos = [], uv = [];
+    for (let i = 0; i < 4; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[(i + 1) % 4], L = Math.hypot(bx - ax, bz - az), u = Math.max(1, Math.round(L / 3));
+      pos.push(ax, y0, az, bx, y0, bz, bx, yT, bz, ax, y0, az, bx, yT, bz, ax, yT, az);
+      const v0 = -shopH / FH, v1 = 3; uv.push(0, v0, u, v0, u, v1, 0, v0, u, v1, 0, v1);
+    }
+    const gw = new THREE.BufferGeometry(); gw.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gw.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); gw.computeVertexNormals();
+    const mw = new THREE.Mesh(gw, wall); mw.castShadow = mw.receiveShadow = true; ktG.add(mw);
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute([P[0][0], yT, P[0][1], P[1][0], yT, P[1][1], P[2][0], yT, P[2][1], P[0][0], yT, P[0][1], P[2][0], yT, P[2][1], P[3][0], yT, P[3][1]], 3)); rg.computeVertexNormals();
+    ktG.add(new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ color: 0x8c3a26, roughness: 0.9, side: THREE.DoubleSide })));
+    // the photo, 12 m wide, on the street wall's ground floor
+    const tex = new THREE.TextureLoader().load('assets/onur_tekel.jpg'); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const ph = new THREE.Mesh(new THREE.PlaneGeometry(12, shopH), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    ph.position.set(e.mx + e.nx * 0.06, y0 + shopH / 2 + 0.3, e.mz + e.nz * 0.06); ph.rotation.y = Math.atan2(e.nx, e.nz); ktG.add(ph);
   }
   function ktNiceName(n) {
     n = n.replace(/\s*\(\s*/g, ' (').replace(/\s*\)\s*/g, ') ').trim();
@@ -5266,6 +5293,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
     const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
     if (ready && !paused && !bigOpen) step(dt);
     if (RD.timer && A.ctx) radioTick();
+    sky.position.set(camera.position.x, 0, camera.position.z);   // the sky box is 5 km wide: keep it around the camera on big maps
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
