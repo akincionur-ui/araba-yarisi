@@ -2461,7 +2461,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 
   // ---------- Kütahya mode: the real city centre (OpenStreetMap buildings + SRTM terrain), loaded on demand ----------
   const ktG = new THREE.Group(); ktG.visible = false; scene.add(ktG);
-  const KT_VER = '52';   // bump when the Kütahya data files change, so browsers do not keep an old copy
+  const KT_VER = '53';   // bump when the Kütahya data files change, so browsers do not keep an old copy
   { const vt = document.getElementById('verTag'); if (vt) vt.textContent = 'v' + KT_VER; }   // the small version label next to the logo
   const KT = { ready: false, loading: null };
   function ktLoad() {

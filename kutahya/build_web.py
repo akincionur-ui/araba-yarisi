@@ -41,7 +41,7 @@ H = H - BASE
 # underpasses: open cuts along OSM tunnel roads (trench.py)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import trench
-CUTS = trench.carve(H, xs, ys, OSM, LAT0, LON0, KX, KY)
+CUTS = [] if os.environ.get('KT_NOCUT') else trench.carve(H, xs, ys, OSM, LAT0, LON0, KX, KY)
 print('WEB cuts', len(CUTS))
 def hz(x, y):
     """bilinear height at local metres (arrays ok)"""
